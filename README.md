@@ -96,9 +96,8 @@ Case Study/
 │   ├── theme.py                          # Centralized Tkinter color palette & fonts
 │   ├── main_window.py                    # MainAppWindow(tk.Tk) sidebar & frame switcher
 │   └── views/parking_garage_view.py      # Starter ParkingGarageView(tk.Frame)
-├── tests/
-│   └── test_parking_garage.py            # Backend unit tests, plugin checks, & Tkinter smoke tests
-└── Case Study 1 - PUP Parking Garage/    # Case Study 1 README, Word report (.docx), legacy shim & tests
+└── tests/
+    └── test_parking_garage.py            # Backend unit tests, plugin checks, & Tkinter smoke tests
 ```
 
 ---
