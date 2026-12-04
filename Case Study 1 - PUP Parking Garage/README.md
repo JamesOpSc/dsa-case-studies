@@ -37,8 +37,6 @@ Synthesized from **`CASE STUDY 1.pdf`** and Engr. Julian Lorico Jr.'s **Septembe
 | :--- | :--- |
 | `pup_parking_garage.py` | **Primary Python 3 Application** — Interactive menu-driven CLI, explicit `ArrayStack` ADT (`MAX = 10`), 10-slot vertical ASCII stack diagram, maneuver trace, and per-car arrival/departure counter table. |
 | `test_parking_garage.py` | **Automated Unit Test Suite** — Verifies `ArrayStack` bounds, Engr. Lorico's `C1–C6` (`C3` departs) and `C1–C11` (full overflow + `C1` bottom departure) traces, and all presentation edge-case traps. |
-| `pup_parking_garage.c` | **Standard ANSI C (`C99/C11`) Implementation** — Uses `CLEARSTACK`, `EMPTYSTACK`, `FULLSTACK`, `PUSH`, `POP` primitives matching lecture notation. |
-| `pup_parking_garage.cpp` | **Modern C++ (`C++17`) OOP Implementation** — Encapsulated `ArrayStack` and `PUPParkingGarage` classes with identical menu-driven logic. |
 | `Case Study 1 - PUP Parking Garage Report.docx` | **Editable Word Submission Report** — Formal engineering report with IPO table, pseudocode, step-by-step tracing tables, source code, and verified program output. |
 | `Case Study 1 - PUP Parking Garage Transes.md` | **Source Briefing & Presentation Defense Guide** — Structured Markdown reviewer covering algorithms, math invariants, Card 2 Queue FIFO contrast, and presentation Q&A. |
 | `Case Study 1 - PUP Parking Garage Transes.html` | **Interactive SynthWave '84 Briefing HTML** — Two-column formatted engineering reference with KaTeX formulas. |
@@ -61,11 +59,5 @@ python "pup_parking_garage.py" --demo
 ### Run Automated Unit & Edge-Case Tests
 ```powershell
 python -m unittest test_parking_garage.py -v
-```
-
-### Compile & Run C / C++ Versions (Optional, with GCC / MinGW / MSVC)
-```powershell
-gcc -std=c11 -Wall -Wextra pup_parking_garage.c -o pup_parking_garage_c.exe
-g++ -std=c++17 -Wall -Wextra pup_parking_garage.cpp -o pup_parking_garage_cpp.exe
 ```
 

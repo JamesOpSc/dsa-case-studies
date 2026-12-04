@@ -11,7 +11,7 @@
 
 | Case Study | Topic & Contents | Details |
 | :--- | :--- | :--- |
-| [Case Study 1 - PUP Parking Garage](./Case%20Study%201%20-%20PUP%20Parking%20Garage/) | LIFO Single-Gate Stack Parking Garage (`MAX = 10`) implemented in Python 3 (with `unittest` suite), ANSI C (`C11`), C++ (`C++17`), and a formal Word submission report (`.docx`). | [Case Study 1 README](./Case%20Study%201%20-%20PUP%20Parking%20Garage/README.md) |
+| [Case Study 1 - PUP Parking Garage](./Case%20Study%201%20-%20PUP%20Parking%20Garage/) | LIFO Single-Gate Stack Parking Garage (`MAX = 10`) implemented in Python 3 (with `unittest` suite) and a formal Word submission report (`.docx`). | [Case Study 1 README](./Case%20Study%201%20-%20PUP%20Parking%20Garage/README.md) |
 
 ---
 
