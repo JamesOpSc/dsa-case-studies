@@ -657,7 +657,13 @@ class ParkingGarageModule(CaseStudyModule):
         return self._service
 
     def build_view(self, parent: "tk.Widget") -> "tk.Frame":
-        from ui.views.parking_garage_view import ParkingGarageView
+        try:
+            from ui.views.parking_garage_view import ParkingGarageView
+        except ImportError as exc:
+            raise NotImplementedError(
+                "UI Team: implement ParkingGarageView(parent, service) in "
+                "ui/views/parking_garage_view.py (see PLAN_FOR_THE_UI.md)."
+            ) from exc
 
         return ParkingGarageView(parent, self._service)
 

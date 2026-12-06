@@ -4,7 +4,7 @@
 **Section:** PUP BSCPE 2-7 (1st Semester, AY 2026–2027)  
 **Instructor:** Engr. Julian Lorico Jr.  
 **Student:** Hernz James R. Peñaflor  
-**Status:** *Draft — Core Backend & Host Shell Complete; Tkinter Frontend In Progress*
+**Status:** *Draft — Core Backend & Host Shell Complete; Tkinter Frontend Reserved for UI Team*
 
 ---
 
@@ -16,14 +16,14 @@ This project uses a **modular plug-and-play desktop architecture**. Instead of p
   Student / User (Desktop Window or CLI)
          │
          ▼
-  Frontend Layer (ui/)  ── Owned by UI Team (Tkinter)
-    • MainAppWindow(tk.Tk): Left sidebar module switcher + active workspace frame
-    • Views (e.g., ParkingGarageView): Collects input & renders returned results
+  Frontend Layer (ui/)  ── Reserved for UI Team (Tkinter)
+    • ui/main_window.py (MainAppWindow): Left sidebar module switcher + workspace frame
+    • ui/views/*.py (e.g., ParkingGarageView): Collects input & renders returned results
          │
          │  calls service methods only (e.g., process_transaction(plate, action))
          ▼
   Host Shell & Contract (case_study_app.py + core/)
-    • CaseStudyApp: Registers modules, launches Tkinter GUI (or --cli / --demo)
+    • CaseStudyApp: Registers modules, launches Tkinter GUI (falls back to --cli if UI not built yet)
     • ModuleRegistry: Stores active CaseStudyModule plugins in order
     • CaseStudyModule(ABC): Standard interface every Case Study implements
          │
@@ -36,16 +36,15 @@ This project uses a **modular plug-and-play desktop architecture**. Instead of p
 
 ### Layer Responsibilities
 1. **Host App & Plugin Registry (`case_study_app.py` + `core/`):**
-   - `CaseStudyApp` acts as the central runner (`python case_study_app.py`).
+   - `CaseStudyApp` acts as the central runner (`python case_study_app.py`). If `ui/main_window.py` has not been created by the UI team yet, it automatically falls back to the interactive CLI menu; once `ui/main_window.py` is added, `python case_study_app.py` launches the Tkinter GUI automatically.
    - `ModuleRegistry` holds every registered module that implements `CaseStudyModule(ABC)` (`get_service()`, `build_view(parent)`, `run_cli()`, `run_demo()`, `reset()`).
    - Also supports `CaseStudyApp.launch_single(module)` so running an individual Case Study script opens the same unified app focused on that module.
 2. **Backend Logic & Core ADTs (`case_studies/` + `core/structures/`):**
    - Every Case Study lives in its own isolated Python module (`case_studies/case_study_1_parking_garage.py`, and future `case_study_2_...py`).
    - Business logic never imports `tkinter`, so the exact same rules run identically across the Tkinter GUI, console CLI (`--cli`), lecture walkthrough (`--demo`), and automated unit tests.
-3. **Tkinter Frontend (`ui/` — In Progress):**
-   - `ui/main_window.py` (`MainAppWindow`) builds the left sidebar dynamically from `ModuleRegistry` and swaps active `tk.Frame` views when the user clicks between Case Studies.
-   - `ui/theme.py` centralizes colors and fonts.
-   - `ui/views/parking_garage_view.py` (`ParkingGarageView`) renders the 10-slot garage bay, plate controls, maneuver trace console, and car counter table strictly from `PUPParkingGarage` API responses (`TransactionResult`, `CarRecord`, `get_stack_slots()`, `get_all_records()`).
+3. **Tkinter Frontend (`ui/` — Reserved for UI Team):**
+   - Currently contains clean package placeholders (`ui/__init__.py` and `ui/views/__init__.py`) so the UI team can build `ui/main_window.py` (`MainAppWindow`) and `ui/views/parking_garage_view.py` (`ParkingGarageView`) directly without touching backend files.
+   - Views bind strictly to `PUPParkingGarage` API responses (`TransactionResult`, `CarRecord`, `get_stack_slots()`, `get_all_records()`).
 
 ---
 
@@ -84,7 +83,7 @@ When new assignments (such as **Case Study 2: Queue — FIFO**) are added:
 
 ```text
 Case Study/
-├── case_study_app.py                     # Unified host runner (Tkinter GUI default, --cli, --demo)
+├── case_study_app.py                     # Unified host runner (Tkinter GUI when ready, --cli, --demo)
 ├── PLAN_FOR_THE_UI.md                    # Frontend Tkinter handoff guide for the UI team
 ├── core/
 │   ├── base_module.py                    # Abstract CaseStudyModule(ABC) plugin contract
@@ -92,12 +91,11 @@ Case Study/
 │   └── structures/array_stack.py         # Encapsulated ArrayStack ADT (MAX = 10)
 ├── case_studies/
 │   └── case_study_1_parking_garage.py    # Case Study 1 logic, DTOs, CLI/demo, and module wrapper
-├── ui/
-│   ├── theme.py                          # Centralized Tkinter color palette & fonts
-│   ├── main_window.py                    # MainAppWindow(tk.Tk) sidebar & frame switcher
-│   └── views/parking_garage_view.py      # Starter ParkingGarageView(tk.Frame)
+├── ui/                                   # Reserved for UI Team (build MainAppWindow & views here)
+│   ├── __init__.py
+│   └── views/__init__.py
 └── tests/
-    └── test_parking_garage.py            # Backend unit tests, plugin checks, & Tkinter smoke tests
+    └── test_parking_garage.py            # Backend unit tests & modular plugin architecture tests
 ```
 
 ---
@@ -105,18 +103,19 @@ Case Study/
 ## 5. Quick Start & Verification
 
 ```powershell
-# Launch unified Tkinter desktop app (all registered Case Studies)
+# Launch unified app (auto-launches Tkinter GUI once ui/main_window.py is added; falls back to CLI until then)
 python case_study_app.py
 
-# Launch Case Study 1 directly (opens CaseStudyApp focused on Case Study 1)
-python case_studies/case_study_1_parking_garage.py
-
-# Launch unified interactive CLI menu
+# Launch unified interactive CLI menu directly
 python case_study_app.py --cli
 
 # Run Engr. Lorico's automated lecture walkthrough
 python case_study_app.py --demo
 
-# Run modular unit, plugin-isolation, and Tkinter UI smoke tests
+# Run Case Study 1 standalone CLI or walkthrough
+python case_studies/case_study_1_parking_garage.py --cli
+python case_studies/case_study_1_parking_garage.py --demo
+
+# Run modular unit & plugin-isolation tests
 python -m unittest discover -s tests -v
 ```

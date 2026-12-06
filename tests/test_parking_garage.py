@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """
-Modular Unit, Plugin Architecture, and Tkinter Smoke Tests for CaseStudyApp.
+Modular Unit & Plugin Architecture Tests for CaseStudyApp.
 """
 
 from __future__ import annotations
 
 import subprocess
 import sys
-import tkinter as tk
 import unittest
 from pathlib import Path
+from typing import Any
 
 _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
@@ -29,8 +29,6 @@ from core.structures.array_stack import (
     StackOverflowError,
     StackUnderflowError,
 )
-from ui.main_window import MainAppWindow
-from ui.views.parking_garage_view import ParkingGarageView
 
 
 class _MockCaseStudy2Module(CaseStudyModule):
@@ -40,7 +38,7 @@ class _MockCaseStudy2Module(CaseStudyModule):
     title = "Case Study 2: Queue (Mock)"
     short_title = "2. Queue Garage"
     topic = "Queue (FIFO) • Mock"
-    description = "Mock module verifying hot-pluggable sidebar switching."
+    description = "Mock module verifying plug-and-play module registration."
 
     def __init__(self) -> None:
         self.reset_called = False
@@ -48,10 +46,8 @@ class _MockCaseStudy2Module(CaseStudyModule):
     def get_service(self) -> dict:
         return {"items": []}
 
-    def build_view(self, parent: tk.Widget) -> tk.Frame:
-        frame = tk.Frame(parent)
-        tk.Label(frame, text="Mock Case Study 2 Queue View").pack()
-        return frame
+    def build_view(self, parent: Any) -> Any:
+        return {"parent": parent, "view": "mock_queue_view"}
 
     def run_cli(self) -> None:
         pass
@@ -170,6 +166,23 @@ class TestModularPluginArchitecture(unittest.TestCase):
         with self.assertRaises(KeyError):
             reg.get("non_existent")
 
+    def test_app_registers_multiple_modules_without_ui(self) -> None:
+        app: CaseStudyApp = create_default_app()
+        mock_cs2 = _MockCaseStudy2Module()
+        app.register_module(mock_cs2)
+
+        modules = app.registry.get_all()
+        self.assertEqual(
+            [m.module_id for m in modules],
+            ["cs1_parking_garage", "cs2_mock_queue"],
+        )
+        self.assertIsInstance(app.registry.get("cs1_parking_garage").get_service(), PUPParkingGarage)
+
+    def test_cs1_build_view_signals_not_implemented_until_ui_team_builds_view(self) -> None:
+        module = ParkingGarageModule()
+        with self.assertRaises(NotImplementedError):
+            module.build_view(None)  # type: ignore[arg-type]
+
     def test_backend_imports_never_pull_tkinter(self) -> None:
         code = (
             "import sys; "
@@ -187,45 +200,6 @@ class TestModularPluginArchitecture(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
         self.assertEqual(proc.stdout.strip(), "OK")
-
-
-class TestTkinterUISmoke(unittest.TestCase):
-    def test_main_window_mounts_cs1_transacts_and_switches_to_mock_cs2(self) -> None:
-        app: CaseStudyApp = create_default_app()
-        mock_cs2 = _MockCaseStudy2Module()
-        app.register_module(mock_cs2)
-
-        window = MainAppWindow(registry=app.registry)
-        try:
-            window.withdraw()
-            window.update_idletasks()
-
-            self.assertEqual(window.active_module_id, "cs1_parking_garage")
-            self.assertIsInstance(window.active_frame, ParkingGarageView)
-            view: ParkingGarageView = window.active_frame  # type: ignore[assignment]
-
-            # Arrive C1..C3 via UI handlers
-            for plate in ("C1", "C2", "C3"):
-                view.plate_var.set(plate)
-                view.on_arrive()
-
-            self.assertEqual(view.service.garage_stack.snapshot_bottom_to_top(), ["C1", "C2", "C3"])
-            self.assertEqual(len(view.records_tree.get_children()), 3)
-
-            # Depart C2 via UI handler
-            view.plate_var.set("C2")
-            view.on_depart()
-            self.assertEqual(view.service.garage_stack.snapshot_bottom_to_top(), ["C1", "C3"])
-            self.assertEqual(view.service.records["C3"].arrivals, 2)
-            self.assertEqual(view.service.records["C3"].departures, 1)
-
-            # Switch to mock Case Study 2 in sidebar
-            window.switch_module("cs2_mock_queue")
-            window.update_idletasks()
-            self.assertEqual(window.active_module_id, "cs2_mock_queue")
-            self.assertNotIsInstance(window.active_frame, ParkingGarageView)
-        finally:
-            window.destroy()
 
 
 if __name__ == "__main__":

@@ -40,8 +40,17 @@ class CaseStudyApp:
         return self.registry.register(module)
 
     def run_gui(self, initial_module_id: Optional[str] = None) -> None:
-        """Launches the Tkinter desktop host window."""
-        from ui.main_window import MainAppWindow
+        """Launches the Tkinter desktop host window (or falls back to CLI if UI is not built yet)."""
+        try:
+            from ui.main_window import MainAppWindow
+        except ImportError:
+            print(
+                "  [i] Tkinter UI (ui/main_window.py) is not implemented yet — "
+                "see PLAN_FOR_THE_UI.md.\n"
+                "  [i] Falling back to interactive CLI mode..."
+            )
+            self.run_cli()
+            return
 
         window = MainAppWindow(
             registry=self.registry,

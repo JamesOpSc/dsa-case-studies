@@ -1,5 +1,1 @@
-"""Tkinter Frontend package (owned and customizable by the UI team)."""
-
-from ui.main_window import MainAppWindow
-
-__all__ = ["MainAppWindow"]
+"""Tkinter Frontend package — owned by the UI team (see PLAN_FOR_THE_UI.md)."""
