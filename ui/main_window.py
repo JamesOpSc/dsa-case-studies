@@ -13,6 +13,7 @@ import sys
 import tkinter as tk
 from typing import Callable, Dict, Optional
 
+from case_studies.case_study_1_parking_garage import CARD2_QUEUE_REFERENCE_TEXT
 from core.base_module import CaseStudyModule
 from core.registry import ModuleRegistry
 from ui.theme import (
@@ -47,39 +48,6 @@ from ui.widgets import (
     RoundedCard,
     draw_rounded_rect,
 )
-
-
-_CARD2_QUEUE_TEXT = """\
-QUEUE Definition (Card 2 Reference — Upcoming Case Study 2):
-  "QUEUE - an ordered list in which ALL insertions are made at one end
-   called the REAR, and ALL deletions are made at the other end called
-   the FRONT. Also known as FIRST-IN-FIRST-OUT (FIFO) algorithm."
-
-Vertical Data Structure Comparison (Stack LIFO vs. Queue FIFO):
-
-    STACK GARAGE (Case Study 1 - LIFO)        QUEUE GARAGE (Upcoming MP 2 - FIFO)
-       v PUSH (Arrive)  ^ POP (Departure)            v ENQUEUE (Insert at REAR)
-       +-----------------------------+               +-----------------------------+
-       |            [EMPTY]          |               |            [EMPTY]          |
-       +-----------------------------+               +-----------------------------+
-       |  C6  (Last In, First Out)   | <-- TOP       |  C6  (Newest - REAR)        | <-- REAR
-       +-----------------------------+               +-----------------------------+
-       |  C5                         |               |  C5                         |
-       +-----------------------------+               +-----------------------------+
-       |  C4                         |               |  C4                         |
-       +-----------------------------+               +-----------------------------+
-       |  C3                         |               |  C3                         |
-       +-----------------------------+               +-----------------------------+
-       |  C2                         |               |  C2                         |
-       +-----------------------------+               +-----------------------------+
-       |  C1  (Blocked at Dead-End)  | <-- BOTTOM    |  C1  (Oldest - FRONT)       | <-- FRONT
-       +-----------------------------+               +-----------------------------+
-          (Closed Dead-End Wall)                        ^ DEQUEUE (Exit at FRONT)
-
-Plug-and-Play Architecture Note:
-  Adding Case Study 2 requires only adding `case_studies/case_study_2_queue.py`
-  and `ui/views/queue_view.py`, then registering it in `case_study_app.py`.
-"""
 
 
 def _apply_win11_rounded_window(window: tk.Wm) -> None:
@@ -373,7 +341,7 @@ class MainAppWindow(tk.Tk):
 
         tk.Label(
             footer,
-            text="Instructor: Engr. Julian Lorico Jr.\nStudent: Hernz James R. Peñaflor",
+            text="Instructor: Engr. Julian Lorico Jr.\nStudents: Peñaflor & Reyes",
             bg=SIDEBAR_HEADER_BG,
             fg=SIDEBAR_MUTED,
             font=FONTS["sidebar_topic"],
@@ -582,7 +550,7 @@ class MainAppWindow(tk.Tk):
             bd=0,
             wrap="none",
         )
-        text_box.insert("1.0", _CARD2_QUEUE_TEXT)
+        text_box.insert("1.0", CARD2_QUEUE_REFERENCE_TEXT.strip("\n"))
         text_box.configure(state="disabled")
         text_box.pack(fill="both", expand=True)
 

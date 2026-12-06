@@ -73,7 +73,7 @@ class CaseStudyApp:
         modules = self.registry.get_all()
         while True:
             print_banner("CMPE 201 DATA STRUCTURES & ALGORITHMS - MACHINE PROBLEM COMPILATION")
-            print("  Student / Section : Hernz James R. Penaflor | PUP BSCPE 2-7")
+            print("  Students / Section: Penaflor & Reyes | PUP BSCPE 2-7")
             print("  Instructor        : Engr. Julian Lorico Jr.")
             print("-" * 78)
             for idx, mod in enumerate(modules, start=1):

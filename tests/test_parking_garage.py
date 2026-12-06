@@ -282,6 +282,7 @@ class TestTkinterUI(unittest.TestCase):
             window.destroy()
 
     def test_visual_qa_checklist_scenarios_in_view(self) -> None:
+        import tkinter as tk
         from ui.views.parking_garage_view import ParkingGarageView
 
         window = self._create_window()
@@ -313,6 +314,7 @@ class TestTkinterUI(unittest.TestCase):
             view.plate_var.set("C3")
             view.on_depart()
             self.assertTrue(view._animating)
+            self.assertEqual(view.status_tag_label.cget("text"), "ANIMATING")
             # Step halfway through departure animation to verify temp_stack holds blockers
             view._step_animation()
             view._step_animation()
@@ -320,6 +322,7 @@ class TestTkinterUI(unittest.TestCase):
             view.skip_animation()
             self.assertFalse(view._animating)
             self.assertEqual(view._display_temp, [])
+            self.assertEqual(view.status_tag_label.cget("text"), "OK")
             self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 5/10")
             self.assertEqual(view.available_badge.cget("text"), "Available: 5")
 
@@ -360,6 +363,35 @@ class TestTkinterUI(unittest.TestCase):
             view.on_reset()
             self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 0/10")
             self.assertEqual(len(view.counters_tree.get_children()), 0)
+
+            # Verify sidebar footer lists both students
+            footer_labels = [
+                w.cget("text")
+                for w in window.sidebar.winfo_children()
+                if isinstance(w, tk.Frame)
+                for w in w.winfo_children()
+                if isinstance(w, tk.Label)
+            ]
+            self.assertTrue(any("Peñaflor & Reyes" in txt for txt in footer_labels))
+
+            # Verify bracketed plate animates cleanly via structured ManeuverEvent
+            view.on_reset()
+            view.animate_var.set(True)
+            view.plate_var.set("[B1]")
+            view.on_arrive()
+            self.assertTrue(view._animating)
+            view.skip_animation()
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 1/10")
+            view.plate_var.set("[B1]")
+            view.on_depart()
+            self.assertTrue(view._animating)
+            view.skip_animation()
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 0/10")
+
+            # Verify RoundedBadge reuses cached font instance across text updates
+            cached_font = view.occupied_badge._tk_font
+            view.occupied_badge.configure(text="Occupied: 9/10")
+            self.assertIs(view.occupied_badge._tk_font, cached_font)
 
             # Card 2 Reference modal opens cleanly
             window._open_card2_reference()

@@ -1,7 +1,7 @@
 # Plan for the UI (Tkinter Frontend Handoff Guide)
 
 Welcome to the frontend side of our **CMPE 201 Data Structures & Algorithms (`CaseStudyApp`)** project!  
-`ui/` is **completely clean and reserved for you** to design and build the Tkinter GUI from scratch. The backend (`core/`, `case_studies/`) and host runner (`case_study_app.py`) are already wired and waiting for your two UI classes.
+`ui/` now houses the implemented Case Study 1 Tkinter workbench (`ui/theme.py`, `ui/widgets.py`, `ui/main_window.py`, `ui/views/parking_garage_view.py`), keeping all frontend code cleanly separated from the backend (`core/`, `case_studies/`) and host runner (`case_study_app.py`).
 
 > **Visual Reference:** Open the [Architecture & UML Slides (Google Slides)](https://docs.google.com/presentation/d/1mAkwvr1VHduw4rdYPeUEL740nYqb85RDefoK7X688Ow/edit) (especially **Slide 6: Tkinter UI Preview** and **Slides 8–14**) to see the full UML diagrams and layout target.
 
@@ -12,14 +12,14 @@ Welcome to the frontend side of our **CMPE 201 Data Structures & Algorithms (`Ca
 From the repository root (`Case Study/`):
 
 ```powershell
-# 1. Run the app (falls back to CLI until ui/main_window.py exists; launches your GUI automatically once created!)
+# 1. Launch the Desktop Tkinter GUI
 python case_study_app.py
 
-# 2. Run the interactive CLI or lecture demo to see the exact expected behavior
+# 2. Run the interactive CLI or lecture demo to compare console behavior
 python case_study_app.py --cli
 python case_study_app.py --demo
 
-# 3. Run all backend unit tests
+# 3. Run all backend & Tkinter UI automated tests
 python -m unittest discover -s tests -v
 ```
 

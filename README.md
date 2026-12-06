@@ -3,8 +3,8 @@
 **Course:** `CMPE 201` / `CMPE 20045` — Data Structures and Algorithms  
 **Section:** PUP BSCPE 2-7 (1st Semester, AY 2026–2027)  
 **Instructor:** Engr. Julian Lorico Jr.  
-**Student:** Hernz James R. Peñaflor  
-**Status:** *Draft — Core Backend & Host Shell Complete; Tkinter Frontend Reserved for UI Team*
+**Students:** Peñaflor & Reyes  
+**Status:** *Active — Core Backend, Host Shell & Windows 11-Styled Tkinter Frontend Complete for Case Study 1*
 
 ---
 
@@ -16,9 +16,10 @@ This project uses a **modular plug-and-play desktop architecture**. Instead of p
   Student / User (Desktop Window or CLI)
          │
          ▼
-  Frontend Layer (ui/)  ── Reserved for UI Team (Tkinter)
-    • ui/main_window.py (MainAppWindow): Left sidebar module switcher + workspace frame
-    • ui/views/*.py (e.g., ParkingGarageView): Collects input & renders returned results
+  Frontend Layer (ui/)  ── Owned by UI Team (Tkinter)
+    • ui/main_window.py (MainAppWindow): Fluent sidebar module switcher + workspace frame
+    • ui/widgets.py & ui/theme.py: PUP Maroon & Gold palette + rounded Win11 primitives
+    • ui/views/*.py (e.g., ParkingGarageView): Animated Canvas bay, logs & counters table
          │
          │  calls service methods only (e.g., process_transaction(plate, action))
          ▼
@@ -36,15 +37,16 @@ This project uses a **modular plug-and-play desktop architecture**. Instead of p
 
 ### Layer Responsibilities
 1. **Host App & Plugin Registry (`case_study_app.py` + `core/`):**
-   - `CaseStudyApp` acts as the central runner (`python case_study_app.py`). If `ui/main_window.py` has not been created by the UI team yet, it automatically falls back to the interactive CLI menu; once `ui/main_window.py` is added, `python case_study_app.py` launches the Tkinter GUI automatically.
+   - `CaseStudyApp` acts as the central runner (`python case_study_app.py`), launching the Tkinter desktop window automatically (or falling back to `--cli` if `ui/main_window.py` is absent).
    - `ModuleRegistry` holds every registered module that implements `CaseStudyModule(ABC)` (`get_service()`, `build_view(parent)`, `run_cli()`, `run_demo()`, `reset()`).
    - Also supports `CaseStudyApp.launch_single(module)` so running an individual Case Study script opens the same unified app focused on that module.
 2. **Backend Logic & Core ADTs (`case_studies/` + `core/structures/`):**
    - Every Case Study lives in its own isolated Python module (`case_studies/case_study_1_parking_garage.py`, and future `case_study_2_...py`).
    - Business logic never imports `tkinter`, so the exact same rules run identically across the Tkinter GUI, console CLI (`--cli`), lecture walkthrough (`--demo`), and automated unit tests.
-3. **Tkinter Frontend (`ui/` — Reserved for UI Team):**
-   - Currently contains clean package placeholders (`ui/__init__.py` and `ui/views/__init__.py`) so the UI team can build `ui/main_window.py` (`MainAppWindow`) and `ui/views/parking_garage_view.py` (`ParkingGarageView`) directly without touching backend files.
-   - Views bind strictly to `PUPParkingGarage` API responses (`TransactionResult`, `CarRecord`, `get_stack_slots()`, `get_all_records()`).
+3. **Tkinter Frontend (`ui/` — Owned by UI Team):**
+   - `ui/main_window.py` (`MainAppWindow`) builds the PUP Maroon & Gold sidebar from `ModuleRegistry`, hosts active Case Study frames, and provides a Card 2 Queue reference modal.
+   - `ui/theme.py` and `ui/widgets.py` define colors, typography, and Windows 11-style rounded widgets (`RoundedCard`, `RoundedButton`, `RoundedBadge`, `RoundedEntry`).
+   - `ui/views/parking_garage_view.py` (`ParkingGarageView`) renders the animated 10-slot LIFO garage bay + holding street (`temp_stack`), transaction controls, maneuver trace/log tabs, and counters table strictly from `PUPParkingGarage` API responses (`TransactionResult`, `ManeuverEvent`, `CarRecord`, `get_stack_slots()`, `get_all_records()`).
 
 ---
 
@@ -91,11 +93,16 @@ Case Study/
 │   └── structures/array_stack.py         # Encapsulated ArrayStack ADT (MAX = 10)
 ├── case_studies/
 │   └── case_study_1_parking_garage.py    # Case Study 1 logic, DTOs, CLI/demo, and module wrapper
-├── ui/                                   # Reserved for UI Team (build MainAppWindow & views here)
+├── ui/                                   # Tkinter Frontend (Owned by UI Team)
 │   ├── __init__.py
-│   └── views/__init__.py
+│   ├── theme.py                          # PUP Maroon & Gold palette, car colors & ttk styles
+│   ├── widgets.py                        # RoundedCard, RoundedButton, RoundedBadge, RoundedEntry
+│   ├── main_window.py                    # MainAppWindow(tk.Tk) sidebar & module switcher
+│   └── views/
+│       ├── __init__.py
+│       └── parking_garage_view.py        # Animated Canvas LIFO bay, trace/log tabs & counters table
 └── tests/
-    └── test_parking_garage.py            # Backend unit tests & modular plugin architecture tests
+    └── test_parking_garage.py            # Backend unit tests, plugin checks & Tkinter UI tests
 ```
 
 ---
@@ -103,7 +110,7 @@ Case Study/
 ## 5. Quick Start & Verification
 
 ```powershell
-# Launch unified app (auto-launches Tkinter GUI once ui/main_window.py is added; falls back to CLI until then)
+# Launch the Windows 11-styled Tkinter desktop app (Case Study 1)
 python case_study_app.py
 
 # Launch unified interactive CLI menu directly

@@ -17,7 +17,7 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Dict, List, Optional, Tuple
 
@@ -49,6 +49,18 @@ class CarRecord:
 
 
 @dataclass
+class ManeuverEvent:
+    """Structured stack maneuver step emitted for UI animation without regex parsing."""
+
+    kind: str  # "arrive" | "temp_exit" | "depart" | "return"
+    plate_number: str
+    arrivals: int
+    departures: int
+    slot_number: Optional[int] = None
+    step_index: int = 0
+
+
+@dataclass
 class TransactionResult:
     """Structured result of an arrival or departure operation."""
 
@@ -60,6 +72,7 @@ class TransactionResult:
     occupied_slots: int
     available_slots: int
     car_record: Optional[CarRecord] = None
+    maneuver_events: List[ManeuverEvent] = field(default_factory=list)
 
 
 def normalize_plate(raw_plate: str) -> str:
@@ -211,6 +224,16 @@ class PUPParkingGarage:
             f"[Arrivals: {record.arrivals}, Departures: {record.departures}]",
             f"Availability Status: {slot_msg}",
         ]
+        events = [
+            ManeuverEvent(
+                kind="arrive",
+                plate_number=plate,
+                arrivals=record.arrivals,
+                departures=record.departures,
+                slot_number=occ,
+                step_index=0,
+            )
+        ]
         headline = f"ARRIVAL ACCEPTED: Car [{plate}] entered the PUP Parking Garage."
         self.transaction_log.append(
             f"[ARRIVAL   ] Car [{plate}] parked at Slot #{occ} "
@@ -226,6 +249,7 @@ class PUPParkingGarage:
             occupied_slots=occ,
             available_slots=avail,
             car_record=record,
+            maneuver_events=events,
         )
 
     def depart(self, raw_plate: str) -> TransactionResult:
@@ -288,6 +312,7 @@ class PUPParkingGarage:
         # Temporary holding stack representing the driveway/street outside the single gate
         temp_stack = ArrayStack(self.capacity)
         steps: List[str] = []
+        events: List[ManeuverEvent] = []
         blocking_count = 0
 
         # Phase 1: POP blocking cars onto temp_stack (each counts as a departure)
@@ -298,6 +323,16 @@ class PUPParkingGarage:
             blocker_rec.currently_parked = False
             temp_stack.push(blocker_plate)
             blocking_count += 1
+            events.append(
+                ManeuverEvent(
+                    kind="temp_exit",
+                    plate_number=blocker_plate,
+                    arrivals=blocker_rec.arrivals,
+                    departures=blocker_rec.departures,
+                    slot_number=None,
+                    step_index=len(steps),
+                )
+            )
             steps.append(
                 f"POP(Garage)  -> Car [{blocker_plate}] temporarily exited to give way "
                 f"(Arrivals: {blocker_rec.arrivals}, Departures: {blocker_rec.departures})"
@@ -308,6 +343,16 @@ class PUPParkingGarage:
         assert departed_plate == plate
         target_record.departures += 1
         target_record.currently_parked = False
+        events.append(
+            ManeuverEvent(
+                kind="depart",
+                plate_number=departed_plate,
+                arrivals=target_record.arrivals,
+                departures=target_record.departures,
+                slot_number=None,
+                step_index=len(steps),
+            )
+        )
         steps.append(
             f"POP(Garage)  -> Car [{departed_plate}] PERMANENTLY DEPARTED the garage "
             f"(Arrivals: {target_record.arrivals}, Departures: {target_record.departures})"
@@ -320,8 +365,19 @@ class PUPParkingGarage:
             returning_rec = self.records[returning_plate]
             returning_rec.arrivals += 1
             returning_rec.currently_parked = True
+            slot_no = self.garage_stack.size()
+            events.append(
+                ManeuverEvent(
+                    kind="return",
+                    plate_number=returning_plate,
+                    arrivals=returning_rec.arrivals,
+                    departures=returning_rec.departures,
+                    slot_number=slot_no,
+                    step_index=len(steps),
+                )
+            )
             steps.append(
-                f"PUSH(Garage) -> Car [{returning_plate}] returned into garage at Slot #{self.garage_stack.size()} "
+                f"PUSH(Garage) -> Car [{returning_plate}] returned into garage at Slot #{slot_no} "
                 f"(Arrivals: {returning_rec.arrivals}, Departures: {returning_rec.departures})"
             )
 
@@ -348,6 +404,7 @@ class PUPParkingGarage:
             occupied_slots=occ,
             available_slots=avail,
             car_record=target_record,
+            maneuver_events=events,
         )
 
     def get_stack_slots(
@@ -596,15 +653,7 @@ def run_lecture_walkthrough_demo() -> None:
     print_transaction_report(demo_garage, res_c12)
 
 
-def show_card2_queue_reference() -> None:
-    """
-    Displays the Card 2 Queue Definition & Diagram reference included in
-    CASE STUDY 1.pdf and reserves Menu Slot 2 for the upcoming Queue Machine
-    Problem in the semester-end menu-driven compilation.
-    """
-    print_banner("CARD 2 REFERENCE: QUEUE DEFINITION & DIAGRAM (FIFO ARCHITECTURE)")
-    print(
-        """
+CARD2_QUEUE_REFERENCE_TEXT: str = """
   QUEUE Definition (from CASE STUDY 1.pdf - Card 2):
     "QUEUE - an ordered list in which ALL insertions are made at one end
      called the REAR, and ALL deletions are made at the other end called
@@ -635,7 +684,16 @@ def show_card2_queue_reference() -> None:
   so upcoming Machine Problems (Queue, Linked List, Trees, etc.) plug directly
   into this unified semester compilation menu.
 """
-    )
+
+
+def show_card2_queue_reference() -> None:
+    """
+    Displays the Card 2 Queue Definition & Diagram reference included in
+    CASE STUDY 1.pdf and reserves Menu Slot 2 for the upcoming Queue Machine
+    Problem in the semester-end menu-driven compilation.
+    """
+    print_banner("CARD 2 REFERENCE: QUEUE DEFINITION & DIAGRAM (FIFO ARCHITECTURE)")
+    print(CARD2_QUEUE_REFERENCE_TEXT)
 
 
 class ParkingGarageModule(CaseStudyModule):

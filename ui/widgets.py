@@ -261,7 +261,6 @@ class RoundedCard(tk.Canvas):
         self._radius = radius
         self._pad_x = padx
         self._pad_y = pady
-        self._auto_height = auto_height
 
         self.body = tk.Frame(self, bg=fill)
         self.body.pack(fill="both", expand=True, padx=padx, pady=pady)
@@ -344,10 +343,11 @@ class RoundedButton(tk.Canvas):
         self._state = "normal"
         self._hovered = False
         self._pressed = False
+        self._focused = False
 
-        tk_font = tkfont.Font(root=parent, font=font)
-        text_w = tk_font.measure(text)
-        text_h = tk_font.metrics("linespace")
+        self._tk_font = tkfont.Font(root=parent, font=font)
+        text_w = self._tk_font.measure(text)
+        text_h = self._tk_font.metrics("linespace")
         init_w = text_w + 2 * padx + 4
         init_h = max(30, text_h + 2 * pady)
 
@@ -359,6 +359,7 @@ class RoundedButton(tk.Canvas):
             highlightthickness=0,
             bd=0,
             cursor="hand2",
+            takefocus=1,
         )
 
         self.bind("<Configure>", lambda _e: self._redraw())
@@ -366,6 +367,10 @@ class RoundedButton(tk.Canvas):
         self.bind("<Leave>", self._on_leave)
         self.bind("<ButtonPress-1>", self._on_press)
         self.bind("<ButtonRelease-1>", self._on_release)
+        self.bind("<FocusIn>", self._on_focus_in)
+        self.bind("<FocusOut>", self._on_focus_out)
+        self.bind("<Return>", self._on_key_activate)
+        self.bind("<space>", self._on_key_activate)
         self._redraw()
 
     def configure(self, cnf: Optional[Dict[str, Any]] = None, **kw: Any) -> Any:  # type: ignore[override]
@@ -373,13 +378,15 @@ class RoundedButton(tk.Canvas):
         changed = False
         if "state" in opts:
             self._state = str(opts.pop("state"))
-            super().configure(cursor="" if self._state == "disabled" else "hand2")
+            super().configure(
+                cursor="" if self._state == "disabled" else "hand2",
+                takefocus=0 if self._state == "disabled" else 1,
+            )
             changed = True
         if "text" in opts:
             self._text = str(opts.pop("text"))
             if not self._fill_width:
-                tk_font = tkfont.Font(root=self, font=self._font)
-                super().configure(width=tk_font.measure(self._text) + 2 * self._padx + 4)
+                super().configure(width=self._tk_font.measure(self._text) + 2 * self._padx + 4)
             changed = True
         if "command" in opts:
             self._command = opts.pop("command")
@@ -435,6 +442,20 @@ class RoundedButton(tk.Canvas):
         ):
             self._command()
 
+    def _on_focus_in(self, _event: tk.Event) -> None:
+        self._focused = True
+        self._redraw()
+
+    def _on_focus_out(self, _event: tk.Event) -> None:
+        self._focused = False
+        self._redraw()
+
+    def _on_key_activate(self, _event: tk.Event) -> Optional[str]:
+        if self._state != "disabled" and self._command is not None:
+            self._command()
+            return "break"
+        return None
+
     def _redraw(self) -> None:
         self.delete("all")
         w = self.winfo_width()
@@ -448,14 +469,17 @@ class RoundedButton(tk.Canvas):
             fill = self._disabled_bg
             fg = self._disabled_fg
             outline = ""
+            outline_w = 0
         elif self._pressed or self._hovered:
             fill = self._hover_bg
             fg = self._fg
-            outline = self._border
+            outline = "#F5B82E" if self._focused else self._border
+            outline_w = 2 if self._focused else (1 if outline else 0)
         else:
             fill = self._bg
             fg = self._fg
-            outline = self._border
+            outline = "#F5B82E" if self._focused else self._border
+            outline_w = 2 if self._focused else (1 if outline else 0)
 
         draw_rounded_rect(
             self,
@@ -466,7 +490,7 @@ class RoundedButton(tk.Canvas):
             radius=self._radius,
             fill=fill,
             outline=outline,
-            width=1 if outline else 0,
+            width=outline_w,
         )
         self.create_text(
             w / 2,
@@ -501,8 +525,9 @@ class RoundedBadge(tk.Canvas):
         self._padx = padx
         self._pady = pady
         self._custom_radius = radius
+        self._tk_font = tkfont.Font(root=parent, font=font)
 
-        w, h = self._measure(parent)
+        w, h = self._measure()
         super().__init__(
             parent,
             width=w,
@@ -514,10 +539,9 @@ class RoundedBadge(tk.Canvas):
         self.bind("<Configure>", lambda _e: self._redraw())
         self._redraw()
 
-    def _measure(self, master: tk.Misc) -> Tuple[int, int]:
-        tk_font = tkfont.Font(root=master, font=self._font)
-        w = max(24, tk_font.measure(self._text) + 2 * self._padx)
-        h = max(18, tk_font.metrics("linespace") + 2 * self._pady)
+    def _measure(self) -> Tuple[int, int]:
+        w = max(24, self._tk_font.measure(self._text) + 2 * self._padx)
+        h = max(18, self._tk_font.metrics("linespace") + 2 * self._pady)
         return w, h
 
     def configure(self, cnf: Optional[Dict[str, Any]] = None, **kw: Any) -> Any:  # type: ignore[override]
@@ -539,7 +563,7 @@ class RoundedBadge(tk.Canvas):
         if opts:
             super().configure(**opts)
         if changed:
-            w, h = self._measure(self)
+            w, h = self._measure()
             super().configure(width=w, height=h)
             self._redraw()
         return None

@@ -25,6 +25,7 @@ from ui.theme import (
     BADGE_NEUTRAL,
     BADGE_OK,
     BADGE_WARN,
+    BANNER_ANIMATING,
     BANNER_ERROR,
     BANNER_NEUTRAL,
     BANNER_SUCCESS,
@@ -587,6 +588,12 @@ class ParkingGarageView(tk.Frame):
                 except tk.TclError:
                     pass
                 self._focus_after_id = None
+            try:
+                toplevel = self.winfo_toplevel()
+                if getattr(toplevel, "_active_cs1_view", None) is self:
+                    toplevel._active_cs1_view = None  # type: ignore[attr-defined]
+            except tk.TclError:
+                pass
 
     def _focus_entry(self) -> None:
         self._focus_after_id = None
@@ -676,15 +683,19 @@ class ParkingGarageView(tk.Frame):
             self.plate_var.set("")
 
         self._last_result = result
-        self._refresh_status_widgets(result)
 
-        if result.success and self.animate_var.get() and result.maneuver_steps:
+        if (
+            result.success
+            and self.animate_var.get()
+            and (result.maneuver_events or result.maneuver_steps)
+        ):
             frames = self._build_animation_frames(pre_slots, result)
             if frames:
                 self._start_animation(frames, action)
                 self._focus_entry()
                 return
 
+        self._refresh_status_widgets(result)
         self._sync_canvas_from_service(result)
         self._focus_entry()
 
@@ -728,11 +739,8 @@ class ParkingGarageView(tk.Frame):
         self._refresh_trace_panel(result, active_step_idx=None)
         self._redraw_canvas()
 
-    def _refresh_status_widgets(self, result: Optional[TransactionResult]) -> None:
-        occ = self.service.garage_stack.size()
-        avail = self.service.garage_stack.available_slots()
-        cap = self.service.capacity
-
+    def _update_header_badges(self, occ: int, cap: int, top_plate: Optional[str]) -> None:
+        avail = max(0, cap - occ)
         if occ >= cap:
             occ_bg, occ_fg = BADGE_FULL
         elif occ >= max(1, cap - 2):
@@ -755,12 +763,14 @@ class ParkingGarageView(tk.Frame):
             fg=avail_fg,
         )
 
-        cars = self.service.garage_stack.snapshot_bottom_to_top()
-        if cars:
-            top_text = f"TOP: {cars[-1]} (Slot #{occ})"
-        else:
-            top_text = "TOP: EMPTY (-1)"
+        top_text = f"TOP: {top_plate} (Slot #{occ})" if top_plate else "TOP: EMPTY (-1)"
         self.top_badge.configure(text=top_text)
+
+    def _refresh_status_widgets(self, result: Optional[TransactionResult]) -> None:
+        occ = self.service.garage_stack.size()
+        cap = self.service.capacity
+        cars = self.service.garage_stack.snapshot_bottom_to_top()
+        self._update_header_badges(occ, cap, cars[-1] if cars else None)
 
         if result is None:
             bg, border, fg, tag_bg = BANNER_NEUTRAL
@@ -866,6 +876,87 @@ class ParkingGarageView(tk.Frame):
         temp_sim: List[CarTuple] = []
         frames: List[Dict[str, Any]] = []
 
+        if result.maneuver_events:
+            for ev in result.maneuver_events:
+                idx = ev.step_index
+                plate = ev.plate_number
+                arr, dep = ev.arrivals, ev.departures
+                step_text = (
+                    result.maneuver_steps[idx]
+                    if 0 <= idx < len(result.maneuver_steps)
+                    else plate
+                )
+                if ev.kind == "arrive":
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": plate,
+                            "exiting": None,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: Car [{plate}] entering Single Gate...",
+                        }
+                    )
+                    garage_sim.append((plate, arr, dep))
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": None,
+                            "exiting": None,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: {step_text}",
+                        }
+                    )
+                elif ev.kind == "temp_exit":
+                    if garage_sim:
+                        garage_sim.pop()
+                    temp_sim.append((plate, arr, dep))
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": None,
+                            "exiting": None,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: Blocker [{plate}] POPped to Temp Street (D:{dep})",
+                        }
+                    )
+                elif ev.kind == "depart":
+                    if garage_sim:
+                        garage_sim.pop()
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": None,
+                            "exiting": plate,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: Target [{plate}] PERMANENTLY DEPARTED gate!",
+                        }
+                    )
+                elif ev.kind == "return":
+                    if temp_sim:
+                        temp_sim.pop()
+                    garage_sim.append((plate, arr, dep))
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": None,
+                            "exiting": None,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: Blocker [{plate}] returned to Slot #{len(garage_sim)} (A:{arr})",
+                        }
+                    )
+            return frames
+
+        # Fallback regex parsing if a custom service does not emit maneuver_events
         for idx, step in enumerate(result.maneuver_steps):
             m_arr = re.search(
                 r"^PUSH\(Garage,\s*(.+?)\)\s*->\s*Parked.*\[Arrivals:\s*(\d+),\s*Departures:\s*(\d+)\]",
@@ -975,6 +1066,10 @@ class ParkingGarageView(tk.Frame):
         self._anim_delay_ms = (
             self.ARRIVAL_FRAME_MS if action == "a" else self.DEPARTURE_FRAME_MS
         )
+        bg, border, fg, tag_bg = BANNER_ANIMATING
+        self.banner_frame.set_style(fill=bg, border=border)
+        self.status_tag_label.configure(text="ANIMATING", bg=tag_bg, outer_bg=bg)
+        self.headline_label.configure(bg=bg, fg=fg)
         self.skip_anim_btn.configure(state="normal")
         self._step_animation()
 
@@ -997,6 +1092,13 @@ class ParkingGarageView(tk.Frame):
         self._active_step_idx = frame["step_idx"]
         self._canvas_caption = frame["caption"]
 
+        top_plate = self._display_garage[-1][0] if self._display_garage else None
+        self._update_header_badges(
+            len(self._display_garage),
+            self.service.capacity,
+            top_plate,
+        )
+        self.headline_label.configure(text=frame["caption"])
         self._refresh_trace_panel(self._last_result, active_step_idx=self._active_step_idx)
         self._redraw_canvas()
 
@@ -1009,6 +1111,8 @@ class ParkingGarageView(tk.Frame):
         self._anim_index = 0
         if self.winfo_exists():
             self.skip_anim_btn.configure(state="disabled")
+            self._active_step_idx = None
+            self._refresh_status_widgets(self._last_result)
             self._sync_canvas_from_service(self._last_result)
 
     def skip_animation(self) -> None:
@@ -1116,7 +1220,7 @@ class ParkingGarageView(tk.Frame):
         dead_end_h = 26
         caption_h = 28
         slots_bottom = h - dead_end_h - caption_h - 14
-        slot_h = max(28.0, (slots_bottom - slots_top) / cap)
+        slot_h = max(16.0, (slots_bottom - slots_top) / cap)
         actual_slots_bottom = slots_top + slot_h * cap
 
         # Rounded Garage Outer Shell
@@ -1224,9 +1328,9 @@ class ParkingGarageView(tk.Frame):
                     font=FONTS["canvas_meta"],
                 )
 
-        # Rounded Dead-End Wall below Slot 01
+        # Rounded Dead-End Wall below Slot 01 (clamped above bottom caption bar)
         wall_y0 = actual_slots_bottom + 4
-        wall_y1 = wall_y0 + dead_end_h
+        wall_y1 = min(wall_y0 + dead_end_h, h - caption_h - 8)
         draw_rounded_rect(
             c,
             gx0,
