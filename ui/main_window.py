@@ -11,6 +11,7 @@ from __future__ import annotations
 import ctypes
 import sys
 import tkinter as tk
+from tkinter import ttk
 from typing import Callable, Dict, Optional
 
 from case_studies.case_study_1_parking_garage import CARD2_QUEUE_REFERENCE_TEXT
@@ -324,7 +325,7 @@ class MainAppWindow(tk.Tk):
 
         self.card2_btn = RoundedButton(
             footer,
-            text="Card 2: Queue (FIFO) Reference",
+            text="CS1 & CS2 Reference (LIFO/FIFO)",
             command=self._open_card2_reference,
             outer_bg=SIDEBAR_HEADER_BG,
             bg=SIDEBAR_CARD_BG,
@@ -507,10 +508,10 @@ class MainAppWindow(tk.Tk):
             return
 
         dlg = tk.Toplevel(self)
-        dlg.title("Card 2 Reference — Queue (FIFO Architecture)")
+        dlg.title("Case Studies 1 & 2 Reference — Stack (LIFO) & Queue (FIFO)")
         dlg.configure(bg=APP_BG)
-        dlg.geometry("760x530")
-        dlg.minsize(640, 440)
+        dlg.geometry("820x620")
+        dlg.minsize(680, 480)
         dlg.transient(self)
         self._ref_dialog = dlg
         _apply_win11_rounded_window(dlg)
@@ -519,7 +520,7 @@ class MainAppWindow(tk.Tk):
         header.pack(fill="x")
         tk.Label(
             header,
-            text="Card 2 Reference: Queue Definition & FIFO Architecture",
+            text="Case Studies 1 & 2 Reference: Stack (LIFO) & Queue (FIFO)",
             bg=PUP_MAROON,
             fg="#FFFFFF",
             font=FONTS["card_title"],
@@ -550,9 +551,16 @@ class MainAppWindow(tk.Tk):
             bd=0,
             wrap="none",
         )
+        ref_scroll = ttk.Scrollbar(
+            code_card.body,
+            orient="vertical",
+            command=text_box.yview,
+        )
+        text_box.configure(yscrollcommand=ref_scroll.set)
         text_box.insert("1.0", CARD2_QUEUE_REFERENCE_TEXT.strip("\n"))
         text_box.configure(state="disabled")
-        text_box.pack(fill="both", expand=True)
+        text_box.pack(side="left", fill="both", expand=True)
+        ref_scroll.pack(side="right", fill="y")
 
         btn_row = tk.Frame(body, bg=APP_BG, pady=10)
         btn_row.pack(fill="x")

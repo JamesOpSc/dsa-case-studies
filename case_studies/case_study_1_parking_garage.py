@@ -654,14 +654,30 @@ def run_lecture_walkthrough_demo() -> None:
 
 
 CARD2_QUEUE_REFERENCE_TEXT: str = """
-  QUEUE Definition (from CASE STUDY 1.pdf - Card 2):
-    "QUEUE - an ordered list in which ALL insertions are made at one end
-     called the REAR, and ALL deletions are made at the other end called
-     the FRONT. Also known as FIRST-IN-FIRST-OUT (FIFO) algorithm."
+  [1] CASE STUDY 1 — STACK (LIFO) DEFINITION & GARAGE RULES (Card 1):
+    "STACK - an ordered list in which ALL insertions (PUSH) and ALL deletions
+     (POP) are made at ONE end called the TOP. Also known as LAST-IN,
+     FIRST-OUT (LIFO) algorithm."
+
+    * Scenario : Single-gate, single-lane PUP Parking Garage (MAX = 10 cars).
+    * I/O Rule : Accepts plate number and 'a' (arrive) or 'd' (depart); tracks
+                 and displays per-car cumulative arrival/departure counters.
+    * Departure: Blocking cars above the target POP onto a temporary holding
+                 street (temp_stack, +1 Depart each) and PUSH back (+1 Arrive).
+
+  [2] CASE STUDY 2 — QUEUE (FIFO) DEFINITION & GARAGE RULES (Card 2):
+    "QUEUE - an ordered list in which ALL insertions (ENQUEUE) are made at
+     one end called the REAR, and ALL deletions (DEQUEUE) are made at the
+     other end called the FRONT. Also known as FIRST-IN, FIRST-OUT (FIFO)."
+
+    * Scenario : Two-gate PUP Parking Garage (MAX = 10, Circular ArrayQueue).
+    * I/O Rule : Arrivals ENQUEUE at REAR; departures DEQUEUE from FRONT.
+    * Departure: Cars ahead of the target exit FRONT into a loop street
+                 (temp_queue, +1 Depart each) and loop back to REAR (+1 Arrive).
 
   Vertical Data Structure Comparison (Stack LIFO vs. Queue FIFO):
 
-      STACK GARAGE (Case Study 1 - LIFO)        QUEUE GARAGE (Upcoming MP 2 - FIFO)
+      STACK GARAGE (Case Study 1 - LIFO)        QUEUE GARAGE (Case Study 2 - FIFO)
          v PUSH (Arrive)  ^ POP (Departure)            v ENQUEUE (Insert at REAR)
          +-----------------------------+               +-----------------------------+
          |            [EMPTY]          |               |            [EMPTY]          |
@@ -678,21 +694,21 @@ CARD2_QUEUE_REFERENCE_TEXT: str = """
          +-----------------------------+               +-----------------------------+
          |  C1  (Blocked at Dead-End)  | <-- BOTTOM    |  C1  (Oldest - FRONT)       | <-- FRONT
          +-----------------------------+               +-----------------------------+
-            (Closed Dead-End Wall)                        ^ DEQUEUE (Exit at FRONT)
+            (Closed Dead-End Wall)                        v DEQUEUE (Exit at FRONT)
 
-  Note: Per Engr. Lorico's instruction, this menu-driven shell is structured
-  so upcoming Machine Problems (Queue, Linked List, Trees, etc.) plug directly
-  into this unified semester compilation menu.
+  Note: Per Engr. Lorico's instruction, both Machine Problems plug directly into
+  this unified menu-driven compilation app (CaseStudyApp).
 """
+
+CASE_STUDIES_REFERENCE_TEXT: str = CARD2_QUEUE_REFERENCE_TEXT
 
 
 def show_card2_queue_reference() -> None:
     """
-    Displays the Card 2 Queue Definition & Diagram reference included in
-    CASE STUDY 1.pdf and reserves Menu Slot 2 for the upcoming Queue Machine
-    Problem in the semester-end menu-driven compilation.
+    Displays the combined Case Studies 1 & 2 (Stack LIFO & Queue FIFO)
+    definitions and comparison diagrams.
     """
-    print_banner("CARD 2 REFERENCE: QUEUE DEFINITION & DIAGRAM (FIFO ARCHITECTURE)")
+    print_banner("CASE STUDIES 1 & 2 REFERENCE: STACK (LIFO) & QUEUE (FIFO)")
     print(CARD2_QUEUE_REFERENCE_TEXT)
 
 
