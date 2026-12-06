@@ -1,9 +1,9 @@
 """
 Tkinter view (`ParkingGarageView`) for Case Study 1: PUP Parking Garage (LIFO Stack).
 
-Strictly communicates with the backend via the public `PUPParkingGarage` service
-contract (`process_transaction`, `load_lecture_sample`, `reset`, `get_stack_slots`,
-`get_all_records`, and read-only `garage_stack` metrics).
+Windows 11 Fluent-styled rounded workbench communicating strictly via the public
+`PUPParkingGarage` service contract (`process_transaction`, `load_lecture_sample`,
+`reset`, `get_stack_slots`, `get_all_records`, and read-only `garage_stack` helpers).
 """
 
 from __future__ import annotations
@@ -25,7 +25,6 @@ from ui.theme import (
     BADGE_NEUTRAL,
     BADGE_OK,
     BADGE_WARN,
-    BANNER_ANIMATING,
     BANNER_ERROR,
     BANNER_NEUTRAL,
     BANNER_SUCCESS,
@@ -44,7 +43,12 @@ from ui.theme import (
     GARAGE_PANEL_BG,
     HIGHLIGHT_OUTLINE,
     PUP_GOLD,
-    PUP_MAROON,
+    RADIUS_BADGE,
+    RADIUS_BUTTON,
+    RADIUS_CAR,
+    RADIUS_CARD,
+    RADIUS_INPUT,
+    RADIUS_SLOT,
     SAMPLE_BG,
     SAMPLE_HOVER,
     SECONDARY_BG,
@@ -59,6 +63,13 @@ from ui.theme import (
     TOP_BADGE_BG,
     TOP_BADGE_FG,
     car_colors_for_plate,
+)
+from ui.widgets import (
+    RoundedBadge,
+    RoundedButton,
+    RoundedCard,
+    RoundedEntry,
+    draw_rounded_rect,
 )
 
 # Tuple representation for rendered slot snapshots: (plate, arrivals, departures)
@@ -106,8 +117,8 @@ class ParkingGarageView(tk.Frame):
     def _build_layout(self) -> None:
         container = tk.Frame(self, bg=APP_BG, padx=18, pady=14)
         container.pack(fill="both", expand=True)
-        container.columnconfigure(0, weight=5, minsize=390)
-        container.columnconfigure(1, weight=6, minsize=420)
+        container.columnconfigure(0, weight=5, minsize=380)
+        container.columnconfigure(1, weight=6, minsize=430)
         container.rowconfigure(1, weight=1)
 
         self._build_header(container)
@@ -117,6 +128,48 @@ class ParkingGarageView(tk.Frame):
     def _build_header(self, parent: tk.Frame) -> None:
         header = tk.Frame(parent, bg=APP_BG)
         header.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 12))
+
+        badges = tk.Frame(header, bg=APP_BG)
+        badges.pack(side="right", anchor="e", padx=(12, 0))
+
+        self.occupied_badge = RoundedBadge(
+            badges,
+            text="Occupied: 0/10",
+            outer_bg=APP_BG,
+            bg=BADGE_NEUTRAL[0],
+            fg=BADGE_NEUTRAL[1],
+            font=FONTS["badge"],
+            padx=12,
+            pady=5,
+            radius=RADIUS_BADGE,
+        )
+        self.occupied_badge.pack(side="left", padx=(0, 8))
+
+        self.available_badge = RoundedBadge(
+            badges,
+            text="Available: 10",
+            outer_bg=APP_BG,
+            bg=BADGE_NEUTRAL[0],
+            fg=BADGE_NEUTRAL[1],
+            font=FONTS["badge"],
+            padx=12,
+            pady=5,
+            radius=RADIUS_BADGE,
+        )
+        self.available_badge.pack(side="left", padx=(0, 8))
+
+        self.top_badge = RoundedBadge(
+            badges,
+            text="TOP: EMPTY (-1)",
+            outer_bg=APP_BG,
+            bg=BADGE_NEUTRAL[0],
+            fg=BADGE_NEUTRAL[1],
+            font=FONTS["badge"],
+            padx=12,
+            pady=5,
+            radius=RADIUS_BADGE,
+        )
+        self.top_badge.pack(side="left")
 
         title_col = tk.Frame(header, bg=APP_BG)
         title_col.pack(side="left", fill="x", expand=True)
@@ -142,48 +195,20 @@ class ParkingGarageView(tk.Frame):
             anchor="w",
         ).pack(fill="x", pady=(2, 0))
 
-        badges = tk.Frame(header, bg=APP_BG)
-        badges.pack(side="right", anchor="e")
-
-        self.occupied_badge = tk.Label(
-            badges,
-            text="Occupied: 0/10",
-            font=FONTS["badge"],
-            padx=12,
-            pady=5,
-        )
-        self.occupied_badge.pack(side="left", padx=(0, 8))
-
-        self.available_badge = tk.Label(
-            badges,
-            text="Available: 10",
-            font=FONTS["badge"],
-            padx=12,
-            pady=5,
-        )
-        self.available_badge.pack(side="left", padx=(0, 8))
-
-        self.top_badge = tk.Label(
-            badges,
-            text="TOP: EMPTY (-1)",
-            bg=BADGE_NEUTRAL[0],
-            fg=BADGE_NEUTRAL[1],
-            font=FONTS["badge"],
-            padx=12,
-            pady=5,
-        )
-        self.top_badge.pack(side="left")
-
     def _build_garage_panel(self, parent: tk.Frame) -> None:
-        card = tk.Frame(
+        card = RoundedCard(
             parent,
-            bg=CARD_BG,
-            highlightbackground=CARD_BORDER,
-            highlightthickness=1,
+            outer_bg=APP_BG,
+            fill=CARD_BG,
+            border=CARD_BORDER,
+            radius=RADIUS_CARD,
+            padx=12,
+            pady=10,
+            auto_height=False,
         )
         card.grid(row=1, column=0, sticky="nsew", padx=(0, 12))
 
-        card_header = tk.Frame(card, bg=CARD_BG, padx=14, pady=10)
+        card_header = tk.Frame(card.body, bg=CARD_BG, padx=2, pady=2)
         card_header.pack(fill="x")
 
         tk.Label(
@@ -204,14 +229,11 @@ class ParkingGarageView(tk.Frame):
             anchor="e",
         ).pack(side="right")
 
-        tk.Frame(card, bg=DIVIDER, height=1).pack(fill="x")
-
-        canvas_wrap = tk.Frame(card, bg=GARAGE_BG, padx=4, pady=4)
-        canvas_wrap.pack(fill="both", expand=True)
+        tk.Frame(card.body, bg=DIVIDER, height=1).pack(fill="x", pady=(8, 8))
 
         self.canvas = tk.Canvas(
-            canvas_wrap,
-            bg=GARAGE_BG,
+            card.body,
+            bg=CARD_BG,
             highlightthickness=0,
             bd=0,
         )
@@ -224,19 +246,22 @@ class ParkingGarageView(tk.Frame):
         right.columnconfigure(0, weight=1)
         right.rowconfigure(3, weight=1)
 
-        # 1. Controls Card
-        ctrl_card = tk.Frame(
+        # 1. Rounded Controls Card
+        ctrl_card = RoundedCard(
             right,
-            bg=CARD_BG,
-            highlightbackground=CARD_BORDER,
-            highlightthickness=1,
+            outer_bg=APP_BG,
+            fill=CARD_BG,
+            border=CARD_BORDER,
+            radius=RADIUS_CARD,
             padx=14,
             pady=12,
+            auto_height=True,
         )
         ctrl_card.grid(row=0, column=0, sticky="ew", pady=(0, 10))
 
-        input_row = tk.Frame(ctrl_card, bg=CARD_BG)
+        input_row = tk.Frame(ctrl_card.body, bg=CARD_BG)
         input_row.pack(fill="x")
+        input_row.columnconfigure(1, weight=1, minsize=90)
 
         tk.Label(
             input_row,
@@ -244,134 +269,138 @@ class ParkingGarageView(tk.Frame):
             bg=CARD_BG,
             fg=TEXT_PRIMARY,
             font=FONTS["body_bold"],
-        ).pack(side="left", padx=(0, 8))
+        ).grid(row=0, column=0, sticky="w", padx=(0, 8))
 
-        entry_wrap = tk.Frame(
+        self.plate_input = RoundedEntry(
             input_row,
-            bg=CARD_BG,
-            highlightbackground=CARD_BORDER,
-            highlightthickness=1,
-        )
-        entry_wrap.pack(side="left", fill="x", expand=True, padx=(0, 10))
-
-        self.plate_entry = tk.Entry(
-            entry_wrap,
             textvariable=self.plate_var,
-            width=14,
-            bg="#FFFFFF",
-            fg=TEXT_PRIMARY,
-            insertbackground=TEXT_PRIMARY,
-            relief="flat",
-            font=FONTS["plate_entry"],
-            bd=4,
+            outer_bg=CARD_BG,
+            radius=RADIUS_INPUT,
+            width=10,
         )
-        self.plate_entry.pack(fill="x", expand=True)
+        self.plate_input.grid(row=0, column=1, sticky="ew", padx=(0, 8))
+        self.plate_entry = self.plate_input.entry
 
-        self.arrive_btn = self._make_button(
+        self.arrive_btn = RoundedButton(
             input_row,
             text="Arrive ('a')",
             command=self.on_arrive,
+            outer_bg=CARD_BG,
             bg=ARRIVE_BG,
             hover_bg=ARRIVE_HOVER,
             fg="#FFFFFF",
-            padx=14,
+            radius=RADIUS_BUTTON,
+            padx=13,
             pady=7,
         )
-        self.arrive_btn.pack(side="left", padx=(0, 6))
+        self.arrive_btn.grid(row=0, column=2, sticky="e", padx=(0, 6))
 
-        self.depart_btn = self._make_button(
+        self.depart_btn = RoundedButton(
             input_row,
             text="Depart ('d')",
             command=self.on_depart,
+            outer_bg=CARD_BG,
             bg=DEPART_BG,
             hover_bg=DEPART_HOVER,
             fg="#FFFFFF",
-            padx=14,
+            radius=RADIUS_BUTTON,
+            padx=13,
             pady=7,
         )
-        self.depart_btn.pack(side="left")
+        self.depart_btn.grid(row=0, column=3, sticky="e")
 
-        util_row = tk.Frame(ctrl_card, bg=CARD_BG)
+        util_row = tk.Frame(ctrl_card.body, bg=CARD_BG)
         util_row.pack(fill="x", pady=(10, 0))
+        util_row.columnconfigure(2, weight=1)
 
-        self.sample_btn = self._make_button(
+        self.sample_btn = RoundedButton(
             util_row,
             text="Load C1–C6 Sample",
             command=self.on_load_sample,
+            outer_bg=CARD_BG,
             bg=SAMPLE_BG,
             hover_bg=SAMPLE_HOVER,
             fg="#FFFFFF",
-            padx=10,
+            radius=RADIUS_BUTTON,
+            padx=11,
             pady=5,
         )
-        self.sample_btn.pack(side="left", padx=(0, 6))
+        self.sample_btn.grid(row=0, column=0, sticky="w", padx=(0, 6))
 
-        self.reset_btn = self._make_button(
+        self.reset_btn = RoundedButton(
             util_row,
             text="Reset Garage",
             command=self.on_reset,
+            outer_bg=CARD_BG,
             bg=SECONDARY_BG,
             hover_bg=SECONDARY_HOVER,
             fg=SECONDARY_FG,
-            padx=10,
+            radius=RADIUS_BUTTON,
+            padx=11,
             pady=5,
         )
-        self.reset_btn.pack(side="left", padx=(0, 12))
+        self.reset_btn.grid(row=0, column=1, sticky="w", padx=(0, 10))
 
         self.anim_check = ttk.Checkbutton(
             util_row,
-            text="Animate maneuvers",
+            text="Animate",
             variable=self.animate_var,
             style="App.TCheckbutton",
         )
-        self.anim_check.pack(side="left")
+        self.anim_check.grid(row=0, column=2, sticky="w")
 
-        self.skip_anim_btn = self._make_button(
+        self.skip_anim_btn = RoundedButton(
             util_row,
             text="Skip",
             command=self.skip_animation,
+            outer_bg=CARD_BG,
             bg=SECONDARY_BG,
             hover_bg=SECONDARY_HOVER,
             fg=SECONDARY_FG,
-            padx=8,
-            pady=4,
+            radius=RADIUS_BUTTON,
+            padx=12,
+            pady=5,
         )
         self.skip_anim_btn.configure(state="disabled")
-        self.skip_anim_btn.pack(side="right")
+        self.skip_anim_btn.grid(row=0, column=3, sticky="e")
 
         tk.Label(
-            ctrl_card,
-            text="Shortcuts: Enter = Arrive  •  Ctrl+D = Depart  •  Click a table row to fill plate",
+            ctrl_card.body,
+            text="Shortcuts: Enter = Arrive  •  Ctrl+D = Depart  •  Click row to fill",
             bg=CARD_BG,
             fg=TEXT_MUTED,
             font=FONTS["small"],
             anchor="w",
         ).pack(fill="x", pady=(8, 0))
 
-        # 2. Transaction Feedback Banner
-        self.banner_frame = tk.Frame(
+        # 2. Rounded Transaction Feedback Banner
+        self.banner_frame = RoundedCard(
             right,
-            bg=BANNER_NEUTRAL[0],
-            highlightbackground=BANNER_NEUTRAL[1],
-            highlightthickness=1,
+            outer_bg=APP_BG,
+            fill=BANNER_NEUTRAL[0],
+            border=BANNER_NEUTRAL[1],
+            radius=RADIUS_CARD,
             padx=12,
             pady=10,
+            auto_height=True,
         )
         self.banner_frame.grid(row=1, column=0, sticky="ew", pady=(0, 10))
 
-        self.status_tag_label = tk.Label(
-            self.banner_frame,
+        self.status_tag_label = RoundedBadge(
+            self.banner_frame.body,
             text="READY",
+            outer_bg=BANNER_NEUTRAL[0],
             bg=BANNER_NEUTRAL[3],
             fg="#FFFFFF",
             font=FONTS["section_label"],
-            padx=8,
+            padx=9,
             pady=3,
+            radius=8,
         )
         self.status_tag_label.pack(side="left", anchor="nw", padx=(0, 10), pady=(1, 0))
 
         self.headline_label = tk.Label(
-            self.banner_frame,
+            self.banner_frame.body,
             text="Enter a plate number (e.g., C1 or ABC-1234) and click Arrive ('a') or Depart ('d').",
             bg=BANNER_NEUTRAL[0],
             fg=BANNER_NEUTRAL[2],
@@ -381,20 +410,22 @@ class ParkingGarageView(tk.Frame):
             wraplength=460,
         )
         self.headline_label.pack(side="left", fill="x", expand=True)
-        self.banner_frame.bind("<Configure>", self._on_banner_resize)
+        self.banner_frame.bind("<Configure>", self._on_banner_resize, add="+")
 
-        # 3. Maneuver Trace & Chronological Log Card
-        trace_card = tk.Frame(
+        # 3. Rounded Maneuver Trace & Chronological Log Card
+        trace_card = RoundedCard(
             right,
-            bg=CARD_BG,
-            highlightbackground=CARD_BORDER,
-            highlightthickness=1,
-            padx=10,
-            pady=8,
+            outer_bg=APP_BG,
+            fill=CARD_BG,
+            border=CARD_BORDER,
+            radius=RADIUS_CARD,
+            padx=12,
+            pady=10,
+            auto_height=True,
         )
         trace_card.grid(row=2, column=0, sticky="ew", pady=(0, 10))
 
-        self.log_notebook = ttk.Notebook(trace_card, style="App.TNotebook")
+        self.log_notebook = ttk.Notebook(trace_card.body, style="App.TNotebook")
         self.log_notebook.pack(fill="both", expand=True)
 
         # Tab 1: Latest Maneuver Trace
@@ -450,20 +481,22 @@ class ParkingGarageView(tk.Frame):
         self.log_text.pack(side="left", fill="both", expand=True)
         log_scroll.pack(side="right", fill="y")
 
-        # 4. Car Arrival & Departure Counters Table
-        table_card = tk.Frame(
+        # 4. Rounded Car Arrival & Departure Counters Table Card
+        table_card = RoundedCard(
             right,
-            bg=CARD_BG,
-            highlightbackground=CARD_BORDER,
-            highlightthickness=1,
+            outer_bg=APP_BG,
+            fill=CARD_BG,
+            border=CARD_BORDER,
+            radius=RADIUS_CARD,
             padx=12,
             pady=10,
+            auto_height=False,
         )
         table_card.grid(row=3, column=0, sticky="nsew")
-        table_card.columnconfigure(0, weight=1)
-        table_card.rowconfigure(1, weight=1)
+        table_card.body.columnconfigure(0, weight=1)
+        table_card.body.rowconfigure(1, weight=1)
 
-        table_hdr = tk.Frame(table_card, bg=CARD_BG)
+        table_hdr = tk.Frame(table_card.body, bg=CARD_BG)
         table_hdr.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 8))
 
         tk.Label(
@@ -487,7 +520,7 @@ class ParkingGarageView(tk.Frame):
 
         columns = ("plate", "arrivals", "departures", "status")
         self.counters_tree = ttk.Treeview(
-            table_card,
+            table_card.body,
             columns=columns,
             show="headings",
             style="App.Treeview",
@@ -498,16 +531,16 @@ class ParkingGarageView(tk.Frame):
         self.counters_tree.heading("departures", text="Departures")
         self.counters_tree.heading("status", text="Current Status")
 
-        self.counters_tree.column("plate", width=130, minwidth=95, anchor="w")
-        self.counters_tree.column("arrivals", width=80, minwidth=65, anchor="center")
-        self.counters_tree.column("departures", width=90, minwidth=70, anchor="center")
-        self.counters_tree.column("status", width=180, minwidth=130, anchor="w")
+        self.counters_tree.column("plate", width=115, minwidth=85, anchor="w")
+        self.counters_tree.column("arrivals", width=70, minwidth=60, anchor="center")
+        self.counters_tree.column("departures", width=80, minwidth=65, anchor="center")
+        self.counters_tree.column("status", width=155, minwidth=120, anchor="w")
 
         self.counters_tree.tag_configure("parked", foreground="#065F46")
         self.counters_tree.tag_configure("departed", foreground=TEXT_MUTED)
 
         tree_scroll = ttk.Scrollbar(
-            table_card,
+            table_card.body,
             orient="vertical",
             command=self.counters_tree.yview,
         )
@@ -515,36 +548,6 @@ class ParkingGarageView(tk.Frame):
         self.counters_tree.grid(row=1, column=0, sticky="nsew")
         tree_scroll.grid(row=1, column=1, sticky="ns")
         self.counters_tree.bind("<<TreeviewSelect>>", self._on_table_select)
-
-    def _make_button(
-        self,
-        parent: tk.Widget,
-        text: str,
-        command: Any,
-        bg: str,
-        hover_bg: str,
-        fg: str,
-        padx: int,
-        pady: int,
-    ) -> tk.Button:
-        btn = tk.Button(
-            parent,
-            text=text,
-            command=command,
-            bg=bg,
-            fg=fg,
-            activebackground=hover_bg,
-            activeforeground=fg,
-            relief="flat",
-            bd=0,
-            font=FONTS["small_bold"],
-            padx=padx,
-            pady=pady,
-            cursor="hand2",
-        )
-        btn.bind("<Enter>", lambda _e: btn.configure(bg=hover_bg) if btn["state"] != "disabled" else None)
-        btn.bind("<Leave>", lambda _e: btn.configure(bg=bg))
-        return btn
 
     def _bind_shortcuts(self) -> None:
         self.plate_entry.bind("<Return>", lambda _e: self.on_arrive())
@@ -591,7 +594,7 @@ class ParkingGarageView(tk.Frame):
             self.plate_entry.focus_set()
 
     def _on_banner_resize(self, event: tk.Event) -> None:
-        wrap = max(240, event.width - 110)
+        wrap = max(220, event.width - 135)
         self.headline_label.configure(wraplength=wrap)
 
     def _on_table_select(self, _event: tk.Event) -> None:
@@ -666,7 +669,6 @@ class ParkingGarageView(tk.Frame):
     def _execute_transaction(self, action: str) -> None:
         self.skip_animation()
 
-        # Snapshot pre-transaction slots using the public read-only API
         pre_slots = self._snapshot_car_tuples()
         plate = self.plate_var.get()
         result = self.service.process_transaction(plate, action)
@@ -731,7 +733,6 @@ class ParkingGarageView(tk.Frame):
         avail = self.service.garage_stack.available_slots()
         cap = self.service.capacity
 
-        # Occupancy Badge Colors
         if occ >= cap:
             occ_bg, occ_fg = BADGE_FULL
         elif occ >= max(1, cap - 2):
@@ -761,7 +762,6 @@ class ParkingGarageView(tk.Frame):
             top_text = "TOP: EMPTY (-1)"
         self.top_badge.configure(text=top_text)
 
-        # Headline Banner
         if result is None:
             bg, border, fg, tag_bg = BANNER_NEUTRAL
             tag_text = "READY"
@@ -775,8 +775,8 @@ class ParkingGarageView(tk.Frame):
             tag_text = "REJECTED"
             headline = result.headline
 
-        self.banner_frame.configure(bg=bg, highlightbackground=border)
-        self.status_tag_label.configure(text=tag_text, bg=tag_bg)
+        self.banner_frame.set_style(fill=bg, border=border)
+        self.status_tag_label.configure(text=tag_text, bg=tag_bg, outer_bg=bg)
         self.headline_label.configure(text=headline, bg=bg, fg=fg)
 
         self._refresh_trace_panel(result, active_step_idx=self._active_step_idx)
@@ -867,7 +867,6 @@ class ParkingGarageView(tk.Frame):
         frames: List[Dict[str, Any]] = []
 
         for idx, step in enumerate(result.maneuver_steps):
-            # 1. Arrival: PUSH(Garage, PLATE) -> Parked at Slot #N (TOP). [Arrivals: a, Departures: d]
             m_arr = re.search(
                 r"^PUSH\(Garage,\s*(.+?)\)\s*->\s*Parked.*\[Arrivals:\s*(\d+),\s*Departures:\s*(\d+)\]",
                 step,
@@ -900,7 +899,6 @@ class ParkingGarageView(tk.Frame):
                 )
                 continue
 
-            # 2. Blocking car temp POP: POP(Garage) -> Car [PLATE] temporarily exited...
             m_temp_out = re.search(
                 r"^POP\(Garage\)\s*->\s*Car \[(.+?)\]\s+temporarily exited.*\(Arrivals:\s*(\d+),\s*Departures:\s*(\d+)\)",
                 step,
@@ -924,7 +922,6 @@ class ParkingGarageView(tk.Frame):
                 )
                 continue
 
-            # 3. Target permanent POP: POP(Garage) -> Car [PLATE] PERMANENTLY DEPARTED...
             m_perm = re.search(
                 r"^POP\(Garage\)\s*->\s*Car \[(.+?)\]\s+PERMANENTLY DEPARTED.*\(Arrivals:\s*(\d+),\s*Departures:\s*(\d+)\)",
                 step,
@@ -946,7 +943,6 @@ class ParkingGarageView(tk.Frame):
                 )
                 continue
 
-            # 4. Blocking car returns: PUSH(Garage) -> Car [PLATE] returned into garage...
             m_ret = re.search(
                 r"^PUSH\(Garage\)\s*->\s*Car \[(.+?)\]\s+returned into garage.*\(Arrivals:\s*(\d+),\s*Departures:\s*(\d+)\)",
                 step,
@@ -1029,7 +1025,7 @@ class ParkingGarageView(tk.Frame):
             self._anim_after_id = None
 
     # ------------------------------------------------------------------
-    # Canvas Rendering (10-Slot LIFO Stack + Temporary Holding Street)
+    # Rounded Canvas Rendering (10-Slot LIFO Stack + Temp Holding Street)
     # ------------------------------------------------------------------
 
     def _redraw_canvas(self) -> None:
@@ -1039,6 +1035,19 @@ class ParkingGarageView(tk.Frame):
         w = c.winfo_width() if c.winfo_width() > 20 else 440
         h = c.winfo_height() if c.winfo_height() > 20 else 560
         cap = self.service.capacity
+
+        # Rounded dark asphalt backdrop inside the white card
+        draw_rounded_rect(
+            c,
+            0,
+            0,
+            w,
+            h,
+            radius=10,
+            fill=GARAGE_BG,
+            outline="",
+            width=0,
+        )
 
         pad = 14
         col_gap = 12
@@ -1053,7 +1062,7 @@ class ParkingGarageView(tk.Frame):
         # Top Section Headers
         c.create_text(
             gx0 + 4,
-            14,
+            12,
             text=f"GARAGE STACK (MAX = {cap})",
             fill="#F8FAFC",
             font=FONTS["canvas_title"],
@@ -1061,7 +1070,7 @@ class ParkingGarageView(tk.Frame):
         )
         c.create_text(
             sx0 + 4,
-            14,
+            12,
             text="TEMP STREET",
             fill="#F8FAFC",
             font=FONTS["canvas_title"],
@@ -1069,20 +1078,22 @@ class ParkingGarageView(tk.Frame):
         )
         c.create_text(
             sx0 + 4,
-            32,
+            30,
             text="(temp_stack)",
             fill="#94A3B8",
             font=FONTS["canvas_sub"],
             anchor="nw",
         )
 
-        # Single Entrance / Exit Gate Banner above Slot 10
-        gate_y0, gate_y1 = 38, 66
-        c.create_rectangle(
+        # Rounded Single Entrance / Exit Gate Banner
+        gate_y0, gate_y1 = 36, 64
+        draw_rounded_rect(
+            c,
             gx0,
             gate_y0,
             gx1,
             gate_y1,
+            radius=8,
             fill=GARAGE_GATE_BG,
             outline="#475569",
             width=1,
@@ -1101,19 +1112,21 @@ class ParkingGarageView(tk.Frame):
         )
 
         # Vertical Geometry for Slots + Dead-End + Caption
-        slots_top = 74
+        slots_top = 72
         dead_end_h = 26
         caption_h = 28
         slots_bottom = h - dead_end_h - caption_h - 14
         slot_h = max(28.0, (slots_bottom - slots_top) / cap)
         actual_slots_bottom = slots_top + slot_h * cap
 
-        # Garage Outer Shell
-        c.create_rectangle(
+        # Rounded Garage Outer Shell
+        draw_rounded_rect(
+            c,
             gx0,
             slots_top - 2,
             gx1,
             actual_slots_bottom + 2,
+            radius=10,
             fill=GARAGE_PANEL_BG,
             outline="#334155",
             width=1,
@@ -1131,7 +1144,6 @@ class ParkingGarageView(tk.Frame):
             y1 = slots_top + (row_i + 1) * slot_h - 2
             cy = (y0 + y1) / 2
 
-            # Slot index badge
             c.create_text(
                 gx0 + label_w / 2 + 3,
                 cy,
@@ -1153,17 +1165,18 @@ class ParkingGarageView(tk.Frame):
                 )
                 outline_w = 2 if (is_top or is_highlighted) else 1
 
-                c.create_rectangle(
+                draw_rounded_rect(
+                    c,
                     bay_x0,
                     y0,
                     bay_x1,
                     y1,
+                    radius=RADIUS_SLOT,
                     fill="#111827",
                     outline=outline,
                     width=outline_w,
                 )
 
-                # Leave space on right for TOP/BOT tag if applicable
                 car_right = bay_x1 - (48 if (is_top or is_bottom) else 8)
                 self._draw_car(
                     x0=bay_x0 + 6,
@@ -1191,13 +1204,16 @@ class ParkingGarageView(tk.Frame):
                         fg="#E2E8F0",
                     )
             else:
-                c.create_rectangle(
+                draw_rounded_rect(
+                    c,
                     bay_x0,
                     y0,
                     bay_x1,
                     y1,
+                    radius=RADIUS_SLOT,
                     fill=GARAGE_BAY_EMPTY,
                     outline=GARAGE_BAY_BORDER,
+                    width=1,
                     dash=(4, 3),
                 )
                 c.create_text(
@@ -1208,27 +1224,28 @@ class ParkingGarageView(tk.Frame):
                     font=FONTS["canvas_meta"],
                 )
 
-        # Dead-End Wall below Slot 01
+        # Rounded Dead-End Wall below Slot 01
         wall_y0 = actual_slots_bottom + 4
         wall_y1 = wall_y0 + dead_end_h
-        c.create_rectangle(
+        draw_rounded_rect(
+            c,
             gx0,
             wall_y0,
             gx1,
             wall_y1,
+            radius=8,
             fill=GARAGE_DEAD_END_BG,
             outline="#B91C1C",
             width=1,
         )
-        # Hazard stripes at wall edges
-        for sx in range(gx0 + 6, gx0 + 28, 8):
+        for sx in range(gx0 + 10, gx0 + 28, 8):
             c.create_line(
-                sx, wall_y1 - 2, sx + 6, wall_y0 + 2,
+                sx, wall_y1 - 3, sx + 6, wall_y0 + 3,
                 fill=GARAGE_DEAD_END_STRIPE, width=2,
             )
-        for sx in range(gx1 - 28, gx1 - 6, 8):
+        for sx in range(gx1 - 28, gx1 - 10, 8):
             c.create_line(
-                sx, wall_y1 - 2, sx + 6, wall_y0 + 2,
+                sx, wall_y1 - 3, sx + 6, wall_y0 + 3,
                 fill=GARAGE_DEAD_END_STRIPE, width=2,
             )
         c.create_text(
@@ -1239,67 +1256,74 @@ class ParkingGarageView(tk.Frame):
             font=FONTS["small_bold"],
         )
 
-        # Right Panel: Gate Transition Box + Temporary Holding Street
-        gate_lane_y0 = 48
+        # Right Panel: Rounded Gate Transition Box + Temp Holding Street
+        gate_lane_y0 = 46
         gate_lane_y1 = 92
         if self._exiting_plate:
-            c.create_rectangle(
+            draw_rounded_rect(
+                c,
                 sx0,
                 gate_lane_y0,
                 sx1,
                 gate_lane_y1,
+                radius=8,
                 fill="#450A0A",
                 outline="#EF4444",
                 width=2,
             )
             c.create_text(
                 (sx0 + sx1) / 2,
-                gate_lane_y0 + 9,
+                gate_lane_y0 + 10,
                 text="EXITING GARAGE →",
                 fill="#FCA5A5",
                 font=FONTS["canvas_sub"],
             )
             self._draw_car(
                 x0=sx0 + 8,
-                y0=gate_lane_y0 + 17,
+                y0=gate_lane_y0 + 18,
                 x1=sx1 - 8,
                 y1=gate_lane_y1 - 4,
                 plate=self._exiting_plate,
                 meta="OUT",
             )
         elif self._entering_plate:
-            c.create_rectangle(
+            draw_rounded_rect(
+                c,
                 sx0,
                 gate_lane_y0,
                 sx1,
                 gate_lane_y1,
+                radius=8,
                 fill="#064E3B",
                 outline="#10B981",
                 width=2,
             )
             c.create_text(
                 (sx0 + sx1) / 2,
-                gate_lane_y0 + 9,
+                gate_lane_y0 + 10,
                 text="← ENTERING GATE",
                 fill="#6EE7B7",
                 font=FONTS["canvas_sub"],
             )
             self._draw_car(
                 x0=sx0 + 8,
-                y0=gate_lane_y0 + 17,
+                y0=gate_lane_y0 + 18,
                 x1=sx1 - 8,
                 y1=gate_lane_y1 - 4,
                 plate=self._entering_plate,
                 meta="IN",
             )
         else:
-            c.create_rectangle(
+            draw_rounded_rect(
+                c,
                 sx0,
                 gate_lane_y0,
                 sx1,
                 gate_lane_y1,
+                radius=8,
                 fill=TEMP_STREET_BG,
                 outline=TEMP_SLOT_BORDER,
+                width=1,
                 dash=(3, 3),
             )
             c.create_text(
@@ -1310,32 +1334,38 @@ class ParkingGarageView(tk.Frame):
                 font=FONTS["canvas_meta"],
             )
 
-        # Temp Street Holding Lane
+        # Rounded Temp Street Holding Lane
         street_y0 = gate_lane_y1 + 8
         street_y1 = wall_y1
-        c.create_rectangle(
+        draw_rounded_rect(
+            c,
             sx0,
             street_y0,
             sx1,
             street_y1,
+            radius=10,
             fill=TEMP_STREET_BG,
             outline=TEMP_SLOT_BORDER,
             width=1,
         )
 
         if self._display_temp:
-            temp_slot_h = min(38.0, (street_y1 - street_y0 - 16) / max(cap, len(self._display_temp)))
+            temp_slot_h = min(
+                38.0,
+                (street_y1 - street_y0 - 16) / max(cap, len(self._display_temp)),
+            )
             for idx, (plate, arr, dep) in enumerate(self._display_temp):
-                # Stack bottom-up in holding street
                 ty1 = street_y1 - 8 - idx * temp_slot_h
                 ty0 = ty1 - temp_slot_h + 4
                 is_temp_top = idx == len(self._display_temp) - 1
                 border = PUP_GOLD if is_temp_top else "#475569"
-                c.create_rectangle(
+                draw_rounded_rect(
+                    c,
                     sx0 + 6,
                     ty0,
                     sx1 - 6,
                     ty1,
+                    radius=RADIUS_SLOT,
                     fill="#1E293B",
                     outline=border,
                     width=2 if is_temp_top else 1,
@@ -1364,14 +1394,16 @@ class ParkingGarageView(tk.Frame):
                 justify="center",
             )
 
-        # Bottom Live Caption Bar
+        # Rounded Bottom Live Caption Bar
         cap_y0 = h - caption_h - 4
         cap_y1 = h - 6
-        c.create_rectangle(
+        draw_rounded_rect(
+            c,
             pad,
             cap_y0,
             w - pad,
             cap_y1,
+            radius=8,
             fill="#1E293B",
             outline=PUP_GOLD if self._animating else "#334155",
             width=1,
@@ -1406,38 +1438,37 @@ class ParkingGarageView(tk.Frame):
 
         body_fill, cabin_accent, text_fg = car_colors_for_plate(plate)
 
-        # Subtle wheels at top/bottom edges
-        wheel_w = 8
-        c.create_rectangle(x0 + 6, y0 - 1, x0 + 6 + wheel_w, y0 + 3, fill="#020617", outline="")
-        c.create_rectangle(x1 - 14, y0 - 1, x1 - 14 + wheel_w, y0 + 3, fill="#020617", outline="")
-        c.create_rectangle(x0 + 6, y1 - 3, x0 + 6 + wheel_w, y1 + 1, fill="#020617", outline="")
-        c.create_rectangle(x1 - 14, y1 - 3, x1 - 14 + wheel_w, y1 + 1, fill="#020617", outline="")
-
-        # Car body
-        c.create_rectangle(
+        # Rounded car body
+        draw_rounded_rect(
+            c,
             x0,
             y0 + 1,
             x1,
             y1 - 1,
+            radius=RADIUS_CAR,
             fill=body_fill,
             outline="#0F172A",
             width=1,
         )
 
-        # Windshield / side accent stripe
-        c.create_rectangle(
-            x0 + 3,
-            y0 + 3,
-            x0 + 9,
-            y1 - 3,
-            fill=cabin_accent,
-            outline="",
-        )
+        # Rounded windshield / cabin accent strip
+        if y1 - y0 >= 16:
+            draw_rounded_rect(
+                c,
+                x0 + 4,
+                y0 + 4,
+                x0 + 10,
+                y1 - 4,
+                radius=2,
+                fill=cabin_accent,
+                outline="",
+                width=0,
+            )
 
         cy = (y0 + y1) / 2
         avail_w = x1 - x0
-        if avail_w >= 135:
-            max_chars = max(8, int((avail_w - 86) / 8))
+        if avail_w >= 118:
+            max_chars = max(6, int((avail_w - 78) / 8))
             shown_plate = (
                 plate if len(plate) <= max_chars else plate[: max_chars - 1] + "…"
             )
@@ -1482,13 +1513,16 @@ class ParkingGarageView(tk.Frame):
         c = self.canvas
         tag_w = 34
         tag_h = 16
-        c.create_rectangle(
+        draw_rounded_rect(
+            c,
             x1 - tag_w,
             cy - tag_h / 2,
             x1,
             cy + tag_h / 2,
+            radius=7,
             fill=bg,
             outline="",
+            width=0,
         )
         c.create_text(
             x1 - tag_w / 2,

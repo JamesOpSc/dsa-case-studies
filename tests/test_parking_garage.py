@@ -377,6 +377,66 @@ class TestTkinterUI(unittest.TestCase):
             self.assertNotIn("._data", content, msg=f"Private _data access in {py_file}")
             self.assertNotIn("._top", content, msg=f"Private _top access in {py_file}")
 
+    def test_rounded_buttons_and_polygon_fallback_work(self) -> None:
+        import tkinter as tk
+        import ui.widgets as ui_widgets
+        from ui.views.parking_garage_view import ParkingGarageView
+
+        window = self._create_window()
+        try:
+            view = window.active_frame
+            assert isinstance(view, ParkingGarageView)
+            window.update()
+
+            # Simulate real mouse press+release on RoundedButton widgets
+            self.assertGreater(view.arrive_btn.winfo_reqwidth(), 40)
+            view.plate_var.set("RND-01")
+            bx = view.arrive_btn.winfo_width() // 2
+            by = view.arrive_btn.winfo_height() // 2
+            view.arrive_btn._on_press(tk.Event())
+            release_evt = tk.Event()
+            release_evt.x = bx
+            release_evt.y = by
+            view.arrive_btn._on_release(release_evt)
+            view.skip_animation()
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 1/10")
+
+            # Verify pure-Tkinter polygon fallback path (without Pillow)
+            orig_has_pil = ui_widgets._HAS_PIL
+            try:
+                ui_widgets._HAS_PIL = False
+                items = ui_widgets.draw_rounded_rect(
+                    view.canvas, 10, 10, 110, 50, radius=10, fill="#FFFFFF", outline="#000000", width=1
+                )
+                self.assertEqual(len(items), 1)
+            finally:
+                ui_widgets._HAS_PIL = orig_has_pil
+
+            # Verify buttons keep full requested width and unclipped text when windowed
+            window.deiconify()
+            for geo in ("1360x840", "1140x680"):
+                window.geometry(geo)
+                window.update()
+                for btn in (
+                    view.arrive_btn,
+                    view.depart_btn,
+                    view.sample_btn,
+                    view.reset_btn,
+                    view.skip_anim_btn,
+                ):
+                    bw, bh = btn.winfo_width(), btn.winfo_height()
+                    self.assertGreaterEqual(bw, btn.winfo_reqwidth())
+                    self.assertGreaterEqual(bh, btn.winfo_reqheight())
+                    text_items = [i for i in btn.find_all() if btn.type(i) == "text"]
+                    self.assertEqual(len(text_items), 1)
+                    tb = btn.bbox(text_items[0])
+                    self.assertIsNotNone(tb)
+                    assert tb is not None
+                    self.assertGreaterEqual(tb[0], 2)
+                    self.assertLessEqual(tb[2], bw - 2)
+        finally:
+            window.destroy()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

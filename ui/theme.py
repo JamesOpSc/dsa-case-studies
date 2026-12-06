@@ -28,12 +28,20 @@ SIDEBAR_TEXT = "#F8FAFC"
 SIDEBAR_MUTED = "#94A3B8"
 SIDEBAR_BORDER = "#2A3447"
 
-# Workspace Surfaces
-APP_BG = "#F1F5F9"
+# Workspace Surfaces (Windows 11 Mica-inspired light canvas)
+APP_BG = "#F3F4F6"
 CARD_BG = "#FFFFFF"
-CARD_BORDER = "#CBD5E1"
+CARD_BORDER = "#DCE3EC"
 SUBTLE_BG = "#F8FAFC"
 DIVIDER = "#E2E8F0"
+
+# Windows 11 Corner Radii
+RADIUS_CARD = 12
+RADIUS_BUTTON = 8
+RADIUS_INPUT = 8
+RADIUS_BADGE = 11
+RADIUS_SLOT = 8
+RADIUS_CAR = 7
 
 # Typography Colors
 TEXT_PRIMARY = "#0F172A"

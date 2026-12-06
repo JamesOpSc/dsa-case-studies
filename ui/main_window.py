@@ -2,14 +2,16 @@
 Main desktop host window (`MainAppWindow`) for CaseStudyApp.
 
 Discovers all registered `CaseStudyModule` plugins from `ModuleRegistry`,
-renders the left-hand module navigation sidebar, and mounts the active
+renders a Windows 11-styled rounded sidebar navigation, and mounts the active
 case study's Tkinter view inside the right-hand workspace container.
 """
 
 from __future__ import annotations
 
+import ctypes
+import sys
 import tkinter as tk
-from typing import Dict, Optional
+from typing import Callable, Dict, Optional
 
 from core.base_module import CaseStudyModule
 from core.registry import ModuleRegistry
@@ -22,6 +24,9 @@ from ui.theme import (
     MONO_FAMILY,
     PUP_GOLD,
     PUP_MAROON,
+    PUP_MAROON_DARK,
+    RADIUS_BUTTON,
+    RADIUS_CARD,
     SIDEBAR_BG,
     SIDEBAR_BORDER,
     SIDEBAR_CARD_ACTIVE,
@@ -35,6 +40,12 @@ from ui.theme import (
     TEXT_PRIMARY,
     TEXT_SECONDARY,
     configure_styles,
+)
+from ui.widgets import (
+    RoundedBadge,
+    RoundedButton,
+    RoundedCard,
+    draw_rounded_rect,
 )
 
 
@@ -71,6 +82,137 @@ Plug-and-Play Architecture Note:
 """
 
 
+def _apply_win11_rounded_window(window: tk.Wm) -> None:
+    """Requests Windows 11 DWM rounded window corners when running on Windows."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        window.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())  # type: ignore[attr-defined]
+        if not hwnd:
+            hwnd = window.winfo_id()  # type: ignore[attr-defined]
+        dwmwa_window_corner_preference = 33
+        dwmwcp_round = ctypes.c_int(2)
+        ctypes.windll.dwmapi.DwmSetWindowAttribute(
+            hwnd,
+            dwmwa_window_corner_preference,
+            ctypes.byref(dwmwcp_round),
+            ctypes.sizeof(dwmwcp_round),
+        )
+    except Exception:
+        pass
+
+
+class _SidebarModuleCard(tk.Canvas):
+    """Rounded Fluent-style navigation card for a CaseStudyModule."""
+
+    def __init__(
+        self,
+        parent: tk.Widget,
+        module: CaseStudyModule,
+        on_select: Callable[[str], None],
+    ) -> None:
+        super().__init__(
+            parent,
+            height=58,
+            bg=SIDEBAR_BG,
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+        )
+        self.module = module
+        self._on_select = on_select
+        self._active = False
+        self._hovered = False
+
+        self.bind("<Configure>", lambda _e: self._redraw())
+        self.bind("<Enter>", self._on_enter)
+        self.bind("<Leave>", self._on_leave)
+        self.bind("<Button-1>", lambda _e: self._on_select(self.module.module_id))
+        self._redraw()
+
+    def set_active(self, active: bool) -> None:
+        self._active = active
+        self._redraw()
+
+    def _on_enter(self, _event: tk.Event) -> None:
+        self._hovered = True
+        if not self._active:
+            self._redraw()
+
+    def _on_leave(self, _event: tk.Event) -> None:
+        self._hovered = False
+        if not self._active:
+            self._redraw()
+
+    def _redraw(self) -> None:
+        self.delete("all")
+        w = self.winfo_width()
+        h = self.winfo_height()
+        if w <= 2:
+            w = 248
+        if h <= 2:
+            h = 58
+
+        if self._active:
+            fill = SIDEBAR_CARD_ACTIVE
+            border = SIDEBAR_CARD_ACTIVE_BORDER
+            topic_fg = "#FDE68A"
+        elif self._hovered:
+            fill = SIDEBAR_CARD_HOVER
+            border = "#3B4A66"
+            topic_fg = SIDEBAR_MUTED
+        else:
+            fill = SIDEBAR_CARD_BG
+            border = SIDEBAR_BORDER
+            topic_fg = SIDEBAR_MUTED
+
+        draw_rounded_rect(
+            self,
+            0,
+            0,
+            w,
+            h,
+            radius=10,
+            fill=fill,
+            outline=border,
+            width=1,
+        )
+
+        # Rounded gold active indicator pill on the left
+        if self._active:
+            draw_rounded_rect(
+                self,
+                6,
+                10,
+                10,
+                h - 10,
+                radius=2,
+                fill=PUP_GOLD,
+                outline="",
+                width=0,
+            )
+
+        title = self.module.short_title or self.module.title
+        topic = self.module.topic or "Interactive Module"
+        self.create_text(
+            18,
+            20,
+            text=title,
+            fill=SIDEBAR_TEXT,
+            font=FONTS["sidebar_title"],
+            anchor="w",
+        )
+        self.create_text(
+            18,
+            39,
+            text=topic,
+            fill=topic_fg,
+            font=FONTS["sidebar_topic"],
+            anchor="w",
+        )
+
+
 class MainAppWindow(tk.Tk):
     """Unified Tkinter desktop shell hosting all registered Case Study modules."""
 
@@ -87,7 +229,7 @@ class MainAppWindow(tk.Tk):
 
         self.active_frame: Optional[tk.Frame] = None
         self.active_module_id: Optional[str] = None
-        self._sidebar_cards: Dict[str, Dict[str, tk.Widget]] = {}
+        self._sidebar_cards: Dict[str, _SidebarModuleCard] = {}
         self._ref_dialog: Optional[tk.Toplevel] = None
 
         configure_styles(self)
@@ -95,16 +237,17 @@ class MainAppWindow(tk.Tk):
         self._build_shell()
         self._populate_sidebar()
         self._mount_initial_module(initial_module_id)
+        _apply_win11_rounded_window(self)
 
     def _configure_geometry(self) -> None:
         screen_w = self.winfo_screenwidth()
         screen_h = self.winfo_screenheight()
-        win_w = min(1360, max(1060, screen_w - 80))
+        win_w = min(1360, max(1140, screen_w - 80))
         win_h = min(840, max(700, screen_h - 90))
         pos_x = max(0, (screen_w - win_w) // 2)
         pos_y = max(0, (screen_h - win_h) // 2)
         self.geometry(f"{win_w}x{win_h}+{pos_x}+{pos_y}")
-        self.minsize(1120, 680)
+        self.minsize(1140, 680)
 
     def _build_shell(self) -> None:
         # Left Sidebar
@@ -113,7 +256,7 @@ class MainAppWindow(tk.Tk):
         self.sidebar.pack_propagate(False)
 
         # PUP Maroon top accent stripe
-        tk.Frame(self.sidebar, bg=PUP_MAROON, height=5).pack(fill="x")
+        tk.Frame(self.sidebar, bg=PUP_MAROON, height=4).pack(fill="x")
 
         # Brand Header Card
         brand = tk.Frame(self.sidebar, bg=SIDEBAR_HEADER_BG, padx=16, pady=14)
@@ -121,14 +264,16 @@ class MainAppWindow(tk.Tk):
 
         badge_row = tk.Frame(brand, bg=SIDEBAR_HEADER_BG)
         badge_row.pack(fill="x")
-        tk.Label(
+        RoundedBadge(
             badge_row,
             text="PUP • BSCPE 2-7",
+            outer_bg=SIDEBAR_HEADER_BG,
             bg=PUP_MAROON,
             fg=PUP_GOLD,
             font=FONTS["section_label"],
-            padx=8,
-            pady=2,
+            padx=10,
+            pady=3,
+            radius=9,
         ).pack(side="left")
 
         tk.Label(
@@ -167,19 +312,21 @@ class MainAppWindow(tk.Tk):
         self.module_list_frame = tk.Frame(self.sidebar, bg=SIDEBAR_BG, padx=12)
         self.module_list_frame.pack(fill="x")
 
-        # Active Module Summary Box
-        self.summary_frame = tk.Frame(
+        # Rounded Active Module Summary Box
+        self.summary_card = RoundedCard(
             self.sidebar,
-            bg=SIDEBAR_HEADER_BG,
-            highlightbackground=SIDEBAR_BORDER,
-            highlightthickness=1,
+            outer_bg=SIDEBAR_BG,
+            fill=SIDEBAR_HEADER_BG,
+            border=SIDEBAR_BORDER,
+            radius=10,
             padx=12,
             pady=10,
+            auto_height=True,
         )
-        self.summary_frame.pack(fill="x", padx=12, pady=(14, 8))
+        self.summary_card.pack(fill="x", padx=12, pady=(12, 8))
 
         tk.Label(
-            self.summary_frame,
+            self.summary_card.body,
             text="MODULE OVERVIEW",
             bg=SIDEBAR_HEADER_BG,
             fg=PUP_GOLD,
@@ -188,7 +335,7 @@ class MainAppWindow(tk.Tk):
         ).pack(fill="x")
 
         self.module_desc_label = tk.Label(
-            self.summary_frame,
+            self.summary_card.body,
             text="Select a module to begin.",
             bg=SIDEBAR_HEADER_BG,
             fg=SIDEBAR_MUTED,
@@ -207,21 +354,20 @@ class MainAppWindow(tk.Tk):
         footer = tk.Frame(self.sidebar, bg=SIDEBAR_HEADER_BG, padx=14, pady=12)
         footer.pack(fill="x")
 
-        self.card2_btn = tk.Button(
+        self.card2_btn = RoundedButton(
             footer,
             text="Card 2: Queue (FIFO) Reference",
             command=self._open_card2_reference,
+            outer_bg=SIDEBAR_HEADER_BG,
             bg=SIDEBAR_CARD_BG,
+            hover_bg=SIDEBAR_CARD_HOVER,
             fg=SIDEBAR_TEXT,
-            activebackground=SIDEBAR_CARD_HOVER,
-            activeforeground=SIDEBAR_TEXT,
-            relief="flat",
-            bd=0,
-            highlightbackground=SIDEBAR_BORDER,
-            highlightthickness=1,
+            border=SIDEBAR_BORDER,
             font=FONTS["small_bold"],
-            cursor="hand2",
+            radius=RADIUS_BUTTON,
+            padx=12,
             pady=7,
+            fill_width=True,
         )
         self.card2_btn.pack(fill="x", pady=(0, 10))
 
@@ -258,7 +404,13 @@ class MainAppWindow(tk.Tk):
             return
 
         for mod in modules:
-            self._create_sidebar_card(mod)
+            card = _SidebarModuleCard(
+                self.module_list_frame,
+                module=mod,
+                on_select=self.select_module,
+            )
+            card.pack(fill="x", pady=(0, 8))
+            self._sidebar_cards[mod.module_id] = card
 
         if len(modules) == 1:
             tk.Label(
@@ -271,85 +423,12 @@ class MainAppWindow(tk.Tk):
                 anchor="w",
                 wraplength=230,
                 padx=4,
-                pady=8,
+                pady=6,
             ).pack(fill="x")
 
-    def _create_sidebar_card(self, module: CaseStudyModule) -> None:
-        card = tk.Frame(
-            self.module_list_frame,
-            bg=SIDEBAR_CARD_BG,
-            highlightbackground=SIDEBAR_BORDER,
-            highlightthickness=1,
-            cursor="hand2",
-        )
-        card.pack(fill="x", pady=(0, 8))
-
-        indicator = tk.Frame(card, bg=SIDEBAR_CARD_BG, width=4)
-        indicator.pack(side="left", fill="y")
-
-        body = tk.Frame(card, bg=SIDEBAR_CARD_BG, padx=10, pady=9)
-        body.pack(side="left", fill="both", expand=True)
-
-        title_lbl = tk.Label(
-            body,
-            text=module.short_title or module.title,
-            bg=SIDEBAR_CARD_BG,
-            fg=SIDEBAR_TEXT,
-            font=FONTS["sidebar_title"],
-            anchor="w",
-        )
-        title_lbl.pack(fill="x")
-
-        topic_lbl = tk.Label(
-            body,
-            text=module.topic or "Interactive Module",
-            bg=SIDEBAR_CARD_BG,
-            fg=SIDEBAR_MUTED,
-            font=FONTS["sidebar_topic"],
-            anchor="w",
-        )
-        topic_lbl.pack(fill="x", pady=(2, 0))
-
-        widgets = (card, indicator, body, title_lbl, topic_lbl)
-        self._sidebar_cards[module.module_id] = {
-            "card": card,
-            "indicator": indicator,
-            "body": body,
-            "title": title_lbl,
-            "topic": topic_lbl,
-        }
-
-        for w in widgets:
-            w.bind("<Button-1>", lambda _e, mid=module.module_id: self.select_module(mid))
-            w.bind("<Enter>", lambda _e, mid=module.module_id: self._on_card_hover(mid, True))
-            w.bind("<Leave>", lambda _e, mid=module.module_id: self._on_card_hover(mid, False))
-
-    def _on_card_hover(self, module_id: str, entering: bool) -> None:
-        if module_id == self.active_module_id:
-            return
-        refs = self._sidebar_cards.get(module_id)
-        if not refs:
-            return
-        bg = SIDEBAR_CARD_HOVER if entering else SIDEBAR_CARD_BG
-        refs["card"].configure(bg=bg)
-        refs["indicator"].configure(bg=bg)
-        refs["body"].configure(bg=bg)
-        refs["title"].configure(bg=bg)
-        refs["topic"].configure(bg=bg)
-
     def _refresh_sidebar_styles(self) -> None:
-        for mid, refs in self._sidebar_cards.items():
-            is_active = mid == self.active_module_id
-            bg = SIDEBAR_CARD_ACTIVE if is_active else SIDEBAR_CARD_BG
-            border = SIDEBAR_CARD_ACTIVE_BORDER if is_active else SIDEBAR_BORDER
-            ind_bg = PUP_GOLD if is_active else SIDEBAR_CARD_BG
-            topic_fg = "#FDE68A" if is_active else SIDEBAR_MUTED
-
-            refs["card"].configure(bg=bg, highlightbackground=border)
-            refs["indicator"].configure(bg=ind_bg)
-            refs["body"].configure(bg=bg)
-            refs["title"].configure(bg=bg, fg=SIDEBAR_TEXT)
-            refs["topic"].configure(bg=bg, fg=topic_fg)
+        for mid, card in self._sidebar_cards.items():
+            card.set_active(mid == self.active_module_id)
 
     def _mount_initial_module(self, initial_module_id: Optional[str]) -> None:
         modules = self.registry.get_all()
@@ -393,24 +472,26 @@ class MainAppWindow(tk.Tk):
     def _show_empty_registry(self) -> None:
         frame = tk.Frame(self.content_container, bg=APP_BG)
         frame.pack(fill="both", expand=True)
-        card = tk.Frame(
+        card = RoundedCard(
             frame,
-            bg=CARD_BG,
-            highlightbackground=CARD_BORDER,
-            highlightthickness=1,
+            outer_bg=APP_BG,
+            fill=CARD_BG,
+            border=CARD_BORDER,
+            radius=RADIUS_CARD,
             padx=28,
             pady=24,
+            auto_height=True,
         )
-        card.place(relx=0.5, rely=0.5, anchor="center")
+        card.place(relx=0.5, rely=0.5, anchor="center", width=540)
         tk.Label(
-            card,
+            card.body,
             text="No Case Study Modules Registered",
             bg=CARD_BG,
             fg=TEXT_PRIMARY,
             font=FONTS["view_title"],
         ).pack(pady=(0, 6))
         tk.Label(
-            card,
+            card.body,
             text="Register a CaseStudyModule with CaseStudyApp.register_module() to display it here.",
             bg=CARD_BG,
             fg=TEXT_SECONDARY,
@@ -420,17 +501,19 @@ class MainAppWindow(tk.Tk):
 
     def _build_placeholder_view(self, module: CaseStudyModule, detail: str) -> tk.Frame:
         frame = tk.Frame(self.content_container, bg=APP_BG, padx=24, pady=24)
-        card = tk.Frame(
+        card = RoundedCard(
             frame,
-            bg=CARD_BG,
-            highlightbackground=CARD_BORDER,
-            highlightthickness=1,
+            outer_bg=APP_BG,
+            fill=CARD_BG,
+            border=CARD_BORDER,
+            radius=RADIUS_CARD,
             padx=24,
             pady=20,
+            auto_height=True,
         )
         card.pack(fill="x")
         tk.Label(
-            card,
+            card.body,
             text=module.title,
             bg=CARD_BG,
             fg=TEXT_PRIMARY,
@@ -438,7 +521,7 @@ class MainAppWindow(tk.Tk):
             anchor="w",
         ).pack(fill="x")
         tk.Label(
-            card,
+            card.body,
             text=detail,
             bg=CARD_BG,
             fg=TEXT_MUTED,
@@ -458,12 +541,13 @@ class MainAppWindow(tk.Tk):
         dlg = tk.Toplevel(self)
         dlg.title("Card 2 Reference — Queue (FIFO Architecture)")
         dlg.configure(bg=APP_BG)
-        dlg.geometry("760x520")
+        dlg.geometry("760x530")
         dlg.minsize(640, 440)
         dlg.transient(self)
         self._ref_dialog = dlg
+        _apply_win11_rounded_window(dlg)
 
-        header = tk.Frame(dlg, bg=PUP_MAROON, padx=16, pady=12)
+        header = tk.Frame(dlg, bg=PUP_MAROON, padx=18, pady=12)
         header.pack(fill="x")
         tk.Label(
             header,
@@ -477,14 +561,25 @@ class MainAppWindow(tk.Tk):
         body = tk.Frame(dlg, bg=APP_BG, padx=16, pady=14)
         body.pack(fill="both", expand=True)
 
-        text_box = tk.Text(
+        code_card = RoundedCard(
             body,
+            outer_bg=APP_BG,
+            fill=GARAGE_BG,
+            border=SIDEBAR_BORDER,
+            radius=RADIUS_CARD,
+            padx=12,
+            pady=12,
+            auto_height=False,
+        )
+        code_card.pack(fill="both", expand=True)
+
+        text_box = tk.Text(
+            code_card.body,
             bg=GARAGE_BG,
             fg="#E2E8F0",
             font=(MONO_FAMILY, 9),
             relief="flat",
-            padx=14,
-            pady=12,
+            bd=0,
             wrap="none",
         )
         text_box.insert("1.0", _CARD2_QUEUE_TEXT)
@@ -493,17 +588,16 @@ class MainAppWindow(tk.Tk):
 
         btn_row = tk.Frame(body, bg=APP_BG, pady=10)
         btn_row.pack(fill="x")
-        tk.Button(
+        RoundedButton(
             btn_row,
             text="Close",
             command=dlg.destroy,
+            outer_bg=APP_BG,
             bg=PUP_MAROON,
+            hover_bg=PUP_MAROON_DARK,
             fg="#FFFFFF",
-            activebackground="#620000",
-            activeforeground="#FFFFFF",
-            relief="flat",
             font=FONTS["small_bold"],
-            padx=18,
+            radius=RADIUS_BUTTON,
+            padx=20,
             pady=6,
-            cursor="hand2",
         ).pack(side="right")
