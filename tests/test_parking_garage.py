@@ -178,10 +178,23 @@ class TestModularPluginArchitecture(unittest.TestCase):
         )
         self.assertIsInstance(app.registry.get("cs1_parking_garage").get_service(), PUPParkingGarage)
 
-    def test_cs1_build_view_signals_not_implemented_until_ui_team_builds_view(self) -> None:
-        module = ParkingGarageModule()
-        with self.assertRaises(NotImplementedError):
-            module.build_view(None)  # type: ignore[arg-type]
+    def test_cs1_build_view_mounts_parking_garage_view(self) -> None:
+        import tkinter as tk
+        from ui.views.parking_garage_view import ParkingGarageView
+
+        try:
+            root = tk.Tk()
+            root.withdraw()
+        except tk.TclError as exc:
+            self.skipTest(f"Tk display unavailable: {exc}")
+
+        try:
+            module = ParkingGarageModule()
+            view = module.build_view(root)
+            self.assertIsInstance(view, ParkingGarageView)
+            self.assertIsInstance(view, tk.Frame)
+        finally:
+            root.destroy()
 
     def test_backend_imports_never_pull_tkinter(self) -> None:
         code = (
@@ -200,6 +213,169 @@ class TestModularPluginArchitecture(unittest.TestCase):
         )
         self.assertEqual(proc.returncode, 0, msg=proc.stderr or proc.stdout)
         self.assertEqual(proc.stdout.strip(), "OK")
+
+
+class TestTkinterUI(unittest.TestCase):
+    """Verifies MainAppWindow and ParkingGarageView against PLAN_FOR_THE_UI.md QA checklist."""
+
+    def _create_window(self) -> Any:
+        import tkinter as tk
+        from ui.main_window import MainAppWindow
+
+        try:
+            app = create_default_app()
+            window = MainAppWindow(registry=app.registry, title="Test CaseStudyApp")
+            window.withdraw()
+            window.update_idletasks()
+            return window
+        except tk.TclError as exc:
+            self.skipTest(f"Tk display unavailable: {exc}")
+
+    def test_main_window_switches_modules_and_mounts_views(self) -> None:
+        import tkinter as tk
+        from ui.main_window import MainAppWindow
+        from ui.views.parking_garage_view import ParkingGarageView
+
+        class _TkMockModule(CaseStudyModule):
+            module_id = "cs2_tk_mock"
+            title = "Case Study 2: Queue"
+            short_title = "2. Queue"
+            topic = "Queue (FIFO)"
+            description = "Mock Queue view"
+
+            def get_service(self) -> Any:
+                return None
+
+            def build_view(self, parent: tk.Widget) -> tk.Frame:
+                return tk.Frame(parent)
+
+            def run_cli(self) -> None:
+                pass
+
+            def reset(self) -> None:
+                pass
+
+        try:
+            reg = ModuleRegistry()
+            reg.register(ParkingGarageModule())
+            reg.register(_TkMockModule())
+            window = MainAppWindow(registry=reg)
+            window.withdraw()
+            window.update_idletasks()
+        except tk.TclError as exc:
+            self.skipTest(f"Tk display unavailable: {exc}")
+
+        try:
+            self.assertEqual(window.active_module_id, "cs1_parking_garage")
+            self.assertIsInstance(window.active_frame, ParkingGarageView)
+
+            window.select_module("cs2_tk_mock")
+            window.update_idletasks()
+            self.assertEqual(window.active_module_id, "cs2_tk_mock")
+            self.assertIsInstance(window.active_frame, tk.Frame)
+            self.assertNotIsInstance(window.active_frame, ParkingGarageView)
+
+            window.select_module("cs1_parking_garage")
+            window.update_idletasks()
+            self.assertIsInstance(window.active_frame, ParkingGarageView)
+        finally:
+            window.destroy()
+
+    def test_visual_qa_checklist_scenarios_in_view(self) -> None:
+        from ui.views.parking_garage_view import ParkingGarageView
+
+        window = self._create_window()
+        try:
+            view = window.active_frame
+            self.assertIsInstance(view, ParkingGarageView)
+            assert isinstance(view, ParkingGarageView)
+
+            # 1. Empty garage departure -> feedback, no crash
+            view.plate_var.set("ABC-123")
+            view.on_depart()
+            self.assertIn("EMPTY", view.headline_label.cget("text").upper())
+
+            # 2. Blank / whitespace input -> validation error
+            view.plate_var.set("   ")
+            view.on_arrive()
+            self.assertIn("ERROR", view.headline_label.cget("text").upper())
+
+            # 3. Duplicate arrival -> rejected, counter stays 1
+            view.plate_var.set("C1")
+            view.on_arrive()
+            view.plate_var.set("c1")
+            view.on_arrive()
+            self.assertIn("ALREADY", view.headline_label.cget("text").upper())
+            self.assertEqual(view.service.records["C1"].arrivals, 1)
+
+            # 4. C1..C6 then C3 departs -> C6,C5,C4 A=2,D=1; C3 departed; 5/10 occupied
+            view.on_load_sample()
+            view.plate_var.set("C3")
+            view.on_depart()
+            self.assertTrue(view._animating)
+            # Step halfway through departure animation to verify temp_stack holds blockers
+            view._step_animation()
+            view._step_animation()
+            self.assertGreater(len(view._display_temp), 0)
+            view.skip_animation()
+            self.assertFalse(view._animating)
+            self.assertEqual(view._display_temp, [])
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 5/10")
+            self.assertEqual(view.available_badge.cget("text"), "Available: 5")
+
+            rows = {
+                view.counters_tree.item(iid, "values")[0]: view.counters_tree.item(iid, "values")
+                for iid in view.counters_tree.get_children()
+            }
+            self.assertEqual(rows["C3"][3], "Departed Garage")
+            self.assertEqual(int(rows["C6"][1]), 2)
+            self.assertEqual(int(rows["C6"][2]), 1)
+
+            # Table click auto-fills plate input
+            first_iid = view.counters_tree.get_children()[0]
+            view.counters_tree.selection_set(first_iid)
+            view._on_table_select(None)  # type: ignore[arg-type]
+            self.assertEqual(view.plate_var.get(), str(view.counters_tree.item(first_iid, "values")[0]))
+
+            # 5. 10/10 full garage overflow -> rejected, no counter row added
+            view.on_reset()
+            view.animate_var.set(False)
+            for i in range(1, 11):
+                view.plate_var.set(f"C{i}")
+                view.on_arrive()
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 10/10")
+
+            view.plate_var.set("C11")
+            view.on_arrive()
+            self.assertIn("THE PARKING GARAGE IS FULL!", view.headline_label.cget("text"))
+            self.assertEqual(len(view.counters_tree.get_children()), 10)
+
+            # 6. Bottom car C1 departs when full -> 9/10 occupied, 1 available
+            view.plate_var.set("C1")
+            view.on_depart()
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 9/10")
+            self.assertEqual(view.available_badge.cget("text"), "Available: 1")
+
+            # Reset clears table and badges
+            view.on_reset()
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 0/10")
+            self.assertEqual(len(view.counters_tree.get_children()), 0)
+
+            # Card 2 Reference modal opens cleanly
+            window._open_card2_reference()
+            window.update_idletasks()
+            self.assertIsNotNone(window._ref_dialog)
+            self.assertTrue(window._ref_dialog.winfo_exists())
+            window._ref_dialog.destroy()
+        finally:
+            window.destroy()
+
+    def test_ui_never_accesses_private_stack_internals(self) -> None:
+        ui_dir = _REPO_ROOT / "ui"
+        for py_file in ui_dir.rglob("*.py"):
+            content = py_file.read_text(encoding="utf-8")
+            self.assertNotIn("._data", content, msg=f"Private _data access in {py_file}")
+            self.assertNotIn("._top", content, msg=f"Private _top access in {py_file}")
 
 
 if __name__ == "__main__":
