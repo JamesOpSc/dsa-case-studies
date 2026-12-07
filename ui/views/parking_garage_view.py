@@ -25,6 +25,7 @@ from ui.theme import (
     BADGE_NEUTRAL,
     BADGE_OK,
     BADGE_WARN,
+    BANNER_ANIMATING,
     BANNER_ERROR,
     BANNER_NEUTRAL,
     BANNER_SUCCESS,
@@ -45,7 +46,6 @@ from ui.theme import (
     PUP_GOLD,
     RADIUS_BADGE,
     RADIUS_BUTTON,
-    RADIUS_CAR,
     RADIUS_CARD,
     RADIUS_INPUT,
     RADIUS_SLOT,
@@ -56,20 +56,20 @@ from ui.theme import (
     SECONDARY_HOVER,
     SUBTLE_BG,
     TEMP_SLOT_BORDER,
-    TEMP_STREET_BG,
     TEXT_MUTED,
     TEXT_PRIMARY,
     TEXT_SECONDARY,
     TOP_BADGE_BG,
     TOP_BADGE_FG,
-    car_colors_for_plate,
 )
 from ui.widgets import (
     RoundedBadge,
     RoundedButton,
     RoundedCard,
     RoundedEntry,
+    draw_car_shape,
     draw_rounded_rect,
+    draw_street_road,
 )
 
 # Tuple representation for rendered slot snapshots: (plate, arrivals, departures)
@@ -587,6 +587,12 @@ class ParkingGarageView(tk.Frame):
                 except tk.TclError:
                     pass
                 self._focus_after_id = None
+            try:
+                toplevel = self.winfo_toplevel()
+                if getattr(toplevel, "_active_cs1_view", None) is self:
+                    toplevel._active_cs1_view = None  # type: ignore[attr-defined]
+            except tk.TclError:
+                pass
 
     def _focus_entry(self) -> None:
         self._focus_after_id = None
@@ -676,15 +682,19 @@ class ParkingGarageView(tk.Frame):
             self.plate_var.set("")
 
         self._last_result = result
-        self._refresh_status_widgets(result)
 
-        if result.success and self.animate_var.get() and result.maneuver_steps:
+        if (
+            result.success
+            and self.animate_var.get()
+            and (result.maneuver_events or result.maneuver_steps)
+        ):
             frames = self._build_animation_frames(pre_slots, result)
             if frames:
                 self._start_animation(frames, action)
                 self._focus_entry()
                 return
 
+        self._refresh_status_widgets(result)
         self._sync_canvas_from_service(result)
         self._focus_entry()
 
@@ -728,11 +738,8 @@ class ParkingGarageView(tk.Frame):
         self._refresh_trace_panel(result, active_step_idx=None)
         self._redraw_canvas()
 
-    def _refresh_status_widgets(self, result: Optional[TransactionResult]) -> None:
-        occ = self.service.garage_stack.size()
-        avail = self.service.garage_stack.available_slots()
-        cap = self.service.capacity
-
+    def _update_header_badges(self, occ: int, cap: int, top_plate: Optional[str]) -> None:
+        avail = max(0, cap - occ)
         if occ >= cap:
             occ_bg, occ_fg = BADGE_FULL
         elif occ >= max(1, cap - 2):
@@ -755,12 +762,14 @@ class ParkingGarageView(tk.Frame):
             fg=avail_fg,
         )
 
-        cars = self.service.garage_stack.snapshot_bottom_to_top()
-        if cars:
-            top_text = f"TOP: {cars[-1]} (Slot #{occ})"
-        else:
-            top_text = "TOP: EMPTY (-1)"
+        top_text = f"TOP: {top_plate} (Slot #{occ})" if top_plate else "TOP: EMPTY (-1)"
         self.top_badge.configure(text=top_text)
+
+    def _refresh_status_widgets(self, result: Optional[TransactionResult]) -> None:
+        occ = self.service.garage_stack.size()
+        cap = self.service.capacity
+        cars = self.service.garage_stack.snapshot_bottom_to_top()
+        self._update_header_badges(occ, cap, cars[-1] if cars else None)
 
         if result is None:
             bg, border, fg, tag_bg = BANNER_NEUTRAL
@@ -866,6 +875,87 @@ class ParkingGarageView(tk.Frame):
         temp_sim: List[CarTuple] = []
         frames: List[Dict[str, Any]] = []
 
+        if result.maneuver_events:
+            for ev in result.maneuver_events:
+                idx = ev.step_index
+                plate = ev.plate_number
+                arr, dep = ev.arrivals, ev.departures
+                step_text = (
+                    result.maneuver_steps[idx]
+                    if 0 <= idx < len(result.maneuver_steps)
+                    else plate
+                )
+                if ev.kind == "arrive":
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": plate,
+                            "exiting": None,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: Car [{plate}] entering Single Gate...",
+                        }
+                    )
+                    garage_sim.append((plate, arr, dep))
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": None,
+                            "exiting": None,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: {step_text}",
+                        }
+                    )
+                elif ev.kind == "temp_exit":
+                    if garage_sim:
+                        garage_sim.pop()
+                    temp_sim.append((plate, arr, dep))
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": None,
+                            "exiting": None,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: Blocker [{plate}] POPped to Temp Street (D:{dep})",
+                        }
+                    )
+                elif ev.kind == "depart":
+                    if garage_sim:
+                        garage_sim.pop()
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": None,
+                            "exiting": plate,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: Target [{plate}] PERMANENTLY DEPARTED gate!",
+                        }
+                    )
+                elif ev.kind == "return":
+                    if temp_sim:
+                        temp_sim.pop()
+                    garage_sim.append((plate, arr, dep))
+                    frames.append(
+                        {
+                            "garage": list(garage_sim),
+                            "temp": list(temp_sim),
+                            "entering": None,
+                            "exiting": None,
+                            "highlighted": plate,
+                            "step_idx": idx,
+                            "caption": f"Step {idx + 1}: Blocker [{plate}] returned to Slot #{len(garage_sim)} (A:{arr})",
+                        }
+                    )
+            return frames
+
+        # Fallback regex parsing if a custom service does not emit maneuver_events
         for idx, step in enumerate(result.maneuver_steps):
             m_arr = re.search(
                 r"^PUSH\(Garage,\s*(.+?)\)\s*->\s*Parked.*\[Arrivals:\s*(\d+),\s*Departures:\s*(\d+)\]",
@@ -975,6 +1065,10 @@ class ParkingGarageView(tk.Frame):
         self._anim_delay_ms = (
             self.ARRIVAL_FRAME_MS if action == "a" else self.DEPARTURE_FRAME_MS
         )
+        bg, border, fg, tag_bg = BANNER_ANIMATING
+        self.banner_frame.set_style(fill=bg, border=border)
+        self.status_tag_label.configure(text="ANIMATING", bg=tag_bg, outer_bg=bg)
+        self.headline_label.configure(bg=bg, fg=fg)
         self.skip_anim_btn.configure(state="normal")
         self._step_animation()
 
@@ -997,6 +1091,13 @@ class ParkingGarageView(tk.Frame):
         self._active_step_idx = frame["step_idx"]
         self._canvas_caption = frame["caption"]
 
+        top_plate = self._display_garage[-1][0] if self._display_garage else None
+        self._update_header_badges(
+            len(self._display_garage),
+            self.service.capacity,
+            top_plate,
+        )
+        self.headline_label.configure(text=frame["caption"])
         self._refresh_trace_panel(self._last_result, active_step_idx=self._active_step_idx)
         self._redraw_canvas()
 
@@ -1009,6 +1110,8 @@ class ParkingGarageView(tk.Frame):
         self._anim_index = 0
         if self.winfo_exists():
             self.skip_anim_btn.configure(state="disabled")
+            self._active_step_idx = None
+            self._refresh_status_widgets(self._last_result)
             self._sync_canvas_from_service(self._last_result)
 
     def skip_animation(self) -> None:
@@ -1116,7 +1219,7 @@ class ParkingGarageView(tk.Frame):
         dead_end_h = 26
         caption_h = 28
         slots_bottom = h - dead_end_h - caption_h - 14
-        slot_h = max(28.0, (slots_bottom - slots_top) / cap)
+        slot_h = max(16.0, (slots_bottom - slots_top) / cap)
         actual_slots_bottom = slots_top + slot_h * cap
 
         # Rounded Garage Outer Shell
@@ -1224,9 +1327,9 @@ class ParkingGarageView(tk.Frame):
                     font=FONTS["canvas_meta"],
                 )
 
-        # Rounded Dead-End Wall below Slot 01
+        # Rounded Dead-End Wall below Slot 01 (clamped above bottom caption bar)
         wall_y0 = actual_slots_bottom + 4
-        wall_y1 = wall_y0 + dead_end_h
+        wall_y1 = min(wall_y0 + dead_end_h, h - caption_h - 8)
         draw_rounded_rect(
             c,
             gx0,
@@ -1312,6 +1415,7 @@ class ParkingGarageView(tk.Frame):
                 y1=gate_lane_y1 - 4,
                 plate=self._entering_plate,
                 meta="IN",
+                facing="left",
             )
         else:
             draw_rounded_rect(
@@ -1321,7 +1425,7 @@ class ParkingGarageView(tk.Frame):
                 sx1,
                 gate_lane_y1,
                 radius=8,
-                fill=TEMP_STREET_BG,
+                fill="#1A2230",
                 outline=TEMP_SLOT_BORDER,
                 width=1,
                 dash=(3, 3),
@@ -1330,69 +1434,88 @@ class ParkingGarageView(tk.Frame):
                 (sx0 + sx1) / 2,
                 (gate_lane_y0 + gate_lane_y1) / 2,
                 text="◄ Gate Driveway ►",
-                fill="#64748B",
+                fill="#94A3B8",
                 font=FONTS["canvas_meta"],
             )
 
-        # Rounded Temp Street Holding Lane
+        # Rounded Asphalt Temp Holding Street
         street_y0 = gate_lane_y1 + 8
         street_y1 = wall_y1
-        draw_rounded_rect(
-            c,
-            sx0,
-            street_y0,
-            sx1,
-            street_y1,
-            radius=10,
-            fill=TEMP_STREET_BG,
-            outline=TEMP_SLOT_BORDER,
-            width=1,
-        )
+        draw_street_road(c, sx0, street_y0, sx1, street_y1, mode="stack")
+        curb_w = max(5.0, min(8.0, street_w * 0.06))
+        sh_in = max(4.0, curb_w * 0.65)
+        bay_pad = curb_w + sh_in + 2.0
+        lane_pad = curb_w + sh_in + 5.0
 
         if self._display_temp:
-            temp_slot_h = min(
-                38.0,
-                (street_y1 - street_y0 - 16) / max(cap, len(self._display_temp)),
-            )
+            top_pad = 24.0
+            bot_pad = 10.0
+            avail_street_h = max(40.0, (street_y1 - street_y0) - top_pad - bot_pad)
+            temp_slot_h = min(38.0, avail_street_h / max(cap, len(self._display_temp)))
             for idx, (plate, arr, dep) in enumerate(self._display_temp):
-                ty1 = street_y1 - 8 - idx * temp_slot_h
+                ty1 = street_y1 - bot_pad - idx * temp_slot_h
                 ty0 = ty1 - temp_slot_h + 4
                 is_temp_top = idx == len(self._display_temp) - 1
-                border = PUP_GOLD if is_temp_top else "#475569"
-                draw_rounded_rect(
-                    c,
-                    sx0 + 6,
+                border = PUP_GOLD if is_temp_top else "#64748B"
+                c.create_rectangle(
+                    sx0 + bay_pad,
                     ty0,
-                    sx1 - 6,
+                    sx1 - bay_pad,
                     ty1,
-                    radius=RADIUS_SLOT,
-                    fill="#1E293B",
+                    fill="#0F172A",
                     outline=border,
+                    dash=(3, 2) if not is_temp_top else (),
                     width=2 if is_temp_top else 1,
                 )
                 self._draw_car(
-                    x0=sx0 + 10,
-                    y0=ty0 + 3,
-                    x1=sx1 - 10,
-                    y1=ty1 - 3,
+                    x0=sx0 + bay_pad + 3,
+                    y0=ty0 + 2,
+                    x1=sx1 - bay_pad - 3,
+                    y1=ty1 - 2,
                     plate=plate,
-                    meta="TEMP" if not is_temp_top else "TOP",
+                    meta="TOP" if is_temp_top else "HOLD",
+                    facing="right",
                 )
         else:
-            c.create_text(
-                (sx0 + sx1) / 2,
-                (street_y0 + street_y1) / 2,
+            max_box_w = max(72.0, (sx1 - sx0) - 2 * lane_pad)
+            text_w = max(56.0, max_box_w - 20.0)
+            scx = (sx0 + sx1) / 2.0
+            scy = (street_y0 + street_y1) / 2.0
+            text_id = c.create_text(
+                scx,
+                scy,
                 text=(
                     "Street Clear\n\n"
-                    "When an inner car\n"
-                    "departs, blocking cars\n"
-                    "POP here temporarily\n"
-                    "and PUSH back in."
+                    "Blocking cars POP\n"
+                    "here temporarily,\n"
+                    "then PUSH back in."
                 ),
-                fill="#64748B",
+                fill="#CBD5E1",
                 font=FONTS["canvas_sub"],
                 justify="center",
+                width=text_w,
+                tags=("street_sign_text",),
             )
+            tb = c.bbox(text_id)
+            if tb is not None:
+                box_x0 = max(sx0 + lane_pad, tb[0] - 10)
+                box_y0 = tb[1] - 10
+                box_x1 = min(sx1 - lane_pad, tb[2] + 10)
+                box_y1 = tb[3] + 10
+            else:
+                box_x0, box_y0 = sx0 + lane_pad, scy - 44
+                box_x1, box_y1 = sx1 - lane_pad, scy + 44
+            sign_id = c.create_rectangle(
+                box_x0,
+                box_y0,
+                box_x1,
+                box_y1,
+                fill="#0F172A",
+                outline="#475569",
+                width=1,
+                tags=("street_sign_box",),
+            )
+            c.tag_lower(sign_id, text_id)
 
         # Rounded Bottom Live Caption Bar
         cap_y0 = h - caption_h - 4
@@ -1431,76 +1554,18 @@ class ParkingGarageView(tk.Frame):
         y1: float,
         plate: str,
         meta: str,
+        facing: str = "right",
     ) -> None:
-        c = self.canvas
-        if x1 - x0 < 36 or y1 - y0 < 14:
-            return
-
-        body_fill, cabin_accent, text_fg = car_colors_for_plate(plate)
-
-        # Rounded car body
-        draw_rounded_rect(
-            c,
+        draw_car_shape(
+            self.canvas,
             x0,
-            y0 + 1,
+            y0,
             x1,
-            y1 - 1,
-            radius=RADIUS_CAR,
-            fill=body_fill,
-            outline="#0F172A",
-            width=1,
+            y1,
+            plate=plate,
+            meta=meta,
+            facing=facing,
         )
-
-        # Rounded windshield / cabin accent strip
-        if y1 - y0 >= 16:
-            draw_rounded_rect(
-                c,
-                x0 + 4,
-                y0 + 4,
-                x0 + 10,
-                y1 - 4,
-                radius=2,
-                fill=cabin_accent,
-                outline="",
-                width=0,
-            )
-
-        cy = (y0 + y1) / 2
-        avail_w = x1 - x0
-        if avail_w >= 118:
-            max_chars = max(6, int((avail_w - 78) / 8))
-            shown_plate = (
-                plate if len(plate) <= max_chars else plate[: max_chars - 1] + "…"
-            )
-            c.create_text(
-                x0 + 15,
-                cy,
-                text=shown_plate,
-                fill=text_fg,
-                font=FONTS["canvas_plate"],
-                anchor="w",
-            )
-            c.create_text(
-                x1 - 7,
-                cy,
-                text=meta,
-                fill=cabin_accent,
-                font=FONTS["canvas_meta"],
-                anchor="e",
-            )
-        else:
-            max_chars = max(5, int((avail_w - 18) / 7))
-            shown_plate = (
-                plate if len(plate) <= max_chars else plate[: max_chars - 1] + "…"
-            )
-            c.create_text(
-                (x0 + x1 + 6) / 2,
-                cy,
-                text=shown_plate,
-                fill=text_fg,
-                font=FONTS["canvas_meta"],
-                anchor="center",
-            )
 
     def _draw_slot_tag(
         self,

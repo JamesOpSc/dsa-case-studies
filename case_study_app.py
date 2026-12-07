@@ -21,6 +21,7 @@ from case_studies.case_study_1_parking_garage import (
     print_banner,
     show_card2_queue_reference,
 )
+from case_studies.case_study_2_queue import QueueModule
 from core.base_module import CaseStudyModule
 from core.registry import ModuleRegistry
 
@@ -73,15 +74,16 @@ class CaseStudyApp:
         modules = self.registry.get_all()
         while True:
             print_banner("CMPE 201 DATA STRUCTURES & ALGORITHMS - MACHINE PROBLEM COMPILATION")
-            print("  Student / Section : Hernz James R. Penaflor | PUP BSCPE 2-7")
+            print("  Students / Section: Penaflor & Reyes | PUP BSCPE 2-7")
             print("  Instructor        : Engr. Julian Lorico Jr.")
             print("-" * 78)
             for idx, mod in enumerate(modules, start=1):
                 print(f"  [{idx}] {mod.title} ({mod.topic})")
-            demo_opt = len(modules) + 1
-            ref_opt = len(modules) + 2
-            print(f"  [{demo_opt}] Run Lecture Walkthrough Simulation (Case Study 1)")
-            print(f"  [{ref_opt}] Card 2 Reference: Queue Definition & FIFO Diagram (Case Study 2 Slot)")
+            demo_start = len(modules) + 1
+            for offset, mod in enumerate(modules):
+                print(f"  [{demo_start + offset}] Run Walkthrough Simulation ({mod.title})")
+            ref_opt = demo_start + len(modules)
+            print(f"  [{ref_opt}] Case Studies 1 & 2 Reference: Stack (LIFO) & Queue (FIFO) Definitions")
             print("  [0] Exit Program")
             print("-" * 78)
 
@@ -99,8 +101,8 @@ class CaseStudyApp:
                 if 1 <= num <= len(modules):
                     modules[num - 1].run_cli()
                     continue
-                if num == demo_opt:
-                    self.run_demo()
+                if demo_start <= num < ref_opt:
+                    modules[num - demo_start].run_demo()
                     continue
                 if num == ref_opt:
                     show_card2_queue_reference()
@@ -128,9 +130,7 @@ def create_default_app() -> CaseStudyApp:
     """Builds the main semester app and injects all completed Case Studies."""
     app = CaseStudyApp()
     app.register_module(ParkingGarageModule())
-    # Future Case Study 2 plug-in:
-    # from case_studies.case_study_2_queue import QueueModule
-    # app.register_module(QueueModule())
+    app.register_module(QueueModule())
     return app
 
 
@@ -151,7 +151,7 @@ def main(argv: Optional[List[str]] = None) -> None:
     parser.add_argument(
         "--module",
         default=None,
-        help="Optional module_id to open on startup (e.g., cs1_parking_garage).",
+        help="Optional module_id to open on startup (e.g., cs1_parking_garage, cs2_queue_garage).",
     )
     args = parser.parse_args(argv)
 

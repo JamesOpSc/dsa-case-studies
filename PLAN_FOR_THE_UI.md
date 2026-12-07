@@ -1,7 +1,7 @@
 # Plan for the UI (Tkinter Frontend Handoff Guide)
 
 Welcome to the frontend side of our **CMPE 201 Data Structures & Algorithms (`CaseStudyApp`)** project!  
-`ui/` is **completely clean and reserved for you** to design and build the Tkinter GUI from scratch. The backend (`core/`, `case_studies/`) and host runner (`case_study_app.py`) are already wired and waiting for your two UI classes.
+`ui/` now houses the implemented Case Study 1 Tkinter workbench (`ui/theme.py`, `ui/widgets.py`, `ui/main_window.py`, `ui/views/parking_garage_view.py`) and the `dev` testing view for Case Study 2 (`ui/views/queue_view.py`), keeping all frontend code cleanly separated from the backend (`core/`, `case_studies/`) and host runner (`case_study_app.py`).
 
 > **Visual Reference:** Open the [Architecture & UML Slides (Google Slides)](https://docs.google.com/presentation/d/1mAkwvr1VHduw4rdYPeUEL740nYqb85RDefoK7X688Ow/edit) (especially **Slide 6: Tkinter UI Preview** and **Slides 8–14**) to see the full UML diagrams and layout target.
 
@@ -12,14 +12,14 @@ Welcome to the frontend side of our **CMPE 201 Data Structures & Algorithms (`Ca
 From the repository root (`Case Study/`):
 
 ```powershell
-# 1. Run the app (falls back to CLI until ui/main_window.py exists; launches your GUI automatically once created!)
+# 1. Launch the Desktop Tkinter GUI
 python case_study_app.py
 
-# 2. Run the interactive CLI or lecture demo to see the exact expected behavior
+# 2. Run the interactive CLI or lecture demo to compare console behavior
 python case_study_app.py --cli
 python case_study_app.py --demo
 
-# 3. Run all backend unit tests
+# 3. Run all backend & Tkinter UI automated tests
 python -m unittest discover -s tests -v
 ```
 
@@ -34,7 +34,7 @@ python -m unittest discover -s tests -v
 | **`ui/main_window.py`** *(required)* | `class MainAppWindow(tk.Tk):`<br>`def __init__(self, registry, title=..., initial_module_id=None)` | Called by `CaseStudyApp.run_gui()`. Reads `registry.get_all()`, renders sidebar navigation, and mounts `module.build_view(content_frame)`. |
 | **`ui/views/parking_garage_view.py`** *(required)* | `class ParkingGarageView(tk.Frame):`<br>`def __init__(self, parent, service)` | Called by `ParkingGarageModule.build_view(parent)` with `service = PUPParkingGarage(...)`. |
 | **`ui/theme.py`** *(optional)* | Color palette & font constants | Suggested place to keep your colors, dark/light tokens, and fonts organized. |
-| **`ui/views/queue_view.py`** *(future)* | `class QueueView(tk.Frame):` | Tkinter frame for Case Study 2 (Queue FIFO) when assigned. |
+| **`ui/views/queue_view.py`** *(dev testing view)* | `class QueueView(tk.Frame):`<br>`def __init__(self, parent, service)` | Called by `QueueModule.build_view(parent)` with `service = PUPQueueGarage(...)`. Reuses Case Study 1's theme & widgets for testing Case Study 2 (`Queue FIFO`) on `dev`. |
 
 ### Minimal Skeleton for `ui/main_window.py`
 
@@ -147,21 +147,25 @@ def on_depart(self) -> None:
 
 ---
 
-## 6. How Case Study 2 UI Plugs In Later
+## 6. Case Study 2 (`PUPQueueGarage` — FIFO Queue) Backend API Contract
 
-When Engr. Lorico assigns **Case Study 2 (e.g., Queue — FIFO)**, the backend will add `case_studies/case_study_2_queue.py`, and you simply add **`ui/views/queue_view.py`**:
+Case Study 2 (`case_studies/case_study_2_queue.py`) is now plugged into `case_study_app.py` via `QueueModule` (`module_id = "cs2_queue_garage"`), with a `dev`-branch testing UI in `ui/views/queue_view.py`. When the UI team customizes or rebuilds `QueueView(parent, service)`, use these public `PUPQueueGarage` methods and properties (never touch `service.garage_queue._data`, `._front`, `._rear`, or `._count` directly):
 
-```python
-import tkinter as tk
+| Method / Property | Parameters / Return Type | Purpose in Tkinter |
+| :--- | :--- | :--- |
+| `service.process_transaction(raw_plate, raw_action)` | `"a" \| "d"` → `TransactionResult` | Enqueue at `REAR` (`"a"`) or Dequeue from `FRONT` (`"d"`). |
+| `service.load_lecture_sample()` | `List[TransactionResult]` | Resets and enqueues `C1..C6` (`C1` at `FRONT`, `C6` at `REAR`). |
+| `service.reset()` | `None` | Clears `garage_queue`, `records`, and `transaction_log`. |
+| `service.capacity` | `int` (`10`) | Maximum queue slots. |
+| `service.garage_queue.size()` | `int` (`0..10`) | Current number of queued cars. |
+| `service.garage_queue.available_slots()` | `int` (`0..10`) | Remaining empty slots. |
+| `service.garage_queue.snapshot_front_to_rear()` | `List[str]` | Read-only plate list from `Pos #1` (`FRONT`) to `REAR`. |
+| `service.get_queue_slots(rear_first=True)` | `List[Tuple[int, Optional[str], Optional[CarRecord]]]` | All 10 positions `(pos_no, plate_or_None, CarRecord_or_None)` ordered `Pos 10` → `Pos 1`. |
+| `service.get_all_records()` | `List[Tuple[CarRecord, Optional[int]]]` | Every `CarRecord` paired with its current 1-based queue position from `FRONT` (`None` if departed). |
 
-class QueueView(tk.Frame):
-    def __init__(self, parent: tk.Widget, service) -> None:
-        super().__init__(parent)
-        self.service = service
-        # Build FRONT / REAR Queue controls and call self.service.enqueue(...) / dequeue()
-```
+- **FIFO Departure Maneuver Events:** When a car behind `FRONT` departs, `service.depart(plate)` emits `ManeuverEvent` items in strict order: `temp_exit` (front blocking cars dequeue from `FRONT` into `temp_queue`, `+1` Departure), `depart` (target exits `FRONT`, `+1` Departure), and `return` (displaced cars dequeue from `temp_queue` and enqueue back at `REAR`, `+1` Arrival).
 
-Once registered in `case_study_app.py`, your `MainAppWindow` sidebar will automatically display both Case Study 1 and Case Study 2.
+Once registered in `case_study_app.py`, `MainAppWindow` automatically displays both Case Study 1 and Case Study 2 in the sidebar.
 
 ---
 

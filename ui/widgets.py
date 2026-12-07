@@ -26,6 +26,7 @@ from ui.theme import (
     FONTS,
     PUP_MAROON,
     TEXT_PRIMARY,
+    car_colors_for_plate,
 )
 
 
@@ -226,6 +227,390 @@ def draw_rounded_rect(
     return [canvas.create_polygon(pts, **poly_kwargs)]
 
 
+def draw_car_shape(
+    canvas: tk.Canvas,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    plate: str,
+    meta: str = "",
+    facing: str = "right",
+) -> List[int]:
+    """
+    Draws a top-down vector sedan inside [x0, y0, x1, y1] strictly using native
+    Tkinter Canvas shapes (polygons, ovals, rectangles, lines, text) — zero
+    PNG/JPEG images or sprite assets.
+    """
+    w = x1 - x0
+    h = y1 - y0
+    if w < 36 or h < 14:
+        return []
+
+    body_fill, cabin_accent, text_fg = car_colors_for_plate(plate)
+    items: List[int] = []
+    flip = facing == "left"
+
+    def px(u: float) -> float:
+        return (x1 - u * w) if flip else (x0 + u * w)
+
+    def x_span(u0: float, u1: float) -> Tuple[float, float]:
+        ax, bx = px(u0), px(u1)
+        return (ax, bx) if ax <= bx else (bx, ax)
+
+    inset_y = max(2.0, min(4.0, h * 0.14))
+    by0 = y0 + inset_y
+    by1 = y1 - inset_y
+    bh = by1 - by0
+    cy = (y0 + y1) / 2.0
+
+    # 1. Four rubber tires peeking subtly from the wheel wells
+    wheel_depth = max(2.0, min(4.0, inset_y + 1.0))
+    for wu0, wu1 in ((0.14, 0.28), (0.70, 0.84)):
+        wx0, wx1 = x_span(wu0, wu1)
+        items.append(
+            canvas.create_rectangle(
+                wx0, y0, wx1, by0 + wheel_depth * 0.5,
+                fill="#090D16", outline="#334155", width=1,
+            )
+        )
+        items.append(
+            canvas.create_rectangle(
+                wx0, by1 - wheel_depth * 0.5, wx1, y1,
+                fill="#090D16", outline="#334155", width=1,
+            )
+        )
+
+    # 2. Side-view mirrors near front A-pillars
+    if bh >= 12 and w >= 60:
+        mx0, mx1 = x_span(0.71, 0.77)
+        mir_h = max(2.0, inset_y * 0.85)
+        items.append(
+            canvas.create_oval(
+                mx0, by0 - mir_h, mx1, by0 + 1,
+                fill=body_fill, outline="#0F172A", width=1,
+            )
+        )
+        items.append(
+            canvas.create_oval(
+                mx0, by1 - 1, mx1, by1 + mir_h,
+                fill=body_fill, outline="#0F172A", width=1,
+            )
+        )
+
+    # 3. Sculpted top-down sedan body polygon (tapered front nose, rounded rear)
+    body_pts = [
+        px(0.02), by0 + 0.14 * bh,
+        px(0.02), by0 + 0.14 * bh,
+        px(0.06), by0,
+        px(0.74), by0,
+        px(0.93), by0 + 0.08 * bh,
+        px(0.99), by0 + 0.26 * bh,
+        px(0.99), by0 + 0.26 * bh,
+        px(0.99), by1 - 0.26 * bh,
+        px(0.99), by1 - 0.26 * bh,
+        px(0.93), by1 - 0.08 * bh,
+        px(0.74), by1,
+        px(0.06), by1,
+        px(0.02), by1 - 0.14 * bh,
+        px(0.02), by1 - 0.14 * bh,
+    ]
+    items.append(
+        canvas.create_polygon(
+            body_pts,
+            smooth=True,
+            splinesteps=16,
+            fill=body_fill,
+            outline="#0F172A",
+            width=1,
+        )
+    )
+
+    # 4. Headlights (front corners) & taillights (rear corners)
+    if w >= 52 and bh >= 10:
+        hx0, hx1 = x_span(0.91, 0.98)
+        items.append(
+            canvas.create_oval(
+                hx0, by0 + 0.13 * bh, hx1, by0 + 0.35 * bh,
+                fill="#FEF9C3", outline="#FDE047", width=1,
+            )
+        )
+        items.append(
+            canvas.create_oval(
+                hx0, by1 - 0.35 * bh, hx1, by1 - 0.13 * bh,
+                fill="#FEF9C3", outline="#FDE047", width=1,
+            )
+        )
+
+        tx0, tx1 = x_span(0.02, 0.07)
+        items.append(
+            canvas.create_oval(
+                tx0, by0 + 0.12 * bh, tx1, by0 + 0.33 * bh,
+                fill="#EF4444", outline="#FCA5A5", width=1,
+            )
+        )
+        items.append(
+            canvas.create_oval(
+                tx0, by1 - 0.33 * bh, tx1, by1 - 0.12 * bh,
+                fill="#EF4444", outline="#FCA5A5", width=1,
+            )
+        )
+
+    # 5. Front & rear windshields + subtle hood lines
+    has_cabin = w >= 72 and bh >= 13
+    if has_cabin:
+        rear_win = [
+            px(0.09), by0 + 0.22 * bh,
+            px(0.16), by0 + 0.14 * bh,
+            px(0.16), by1 - 0.14 * bh,
+            px(0.09), by1 - 0.22 * bh,
+        ]
+        items.append(
+            canvas.create_polygon(
+                rear_win,
+                fill="#0F172A",
+                outline="#1E293B",
+                width=1,
+            )
+        )
+
+        front_win = [
+            px(0.73), by0 + 0.13 * bh,
+            px(0.84), by0 + 0.22 * bh,
+            px(0.84), by1 - 0.22 * bh,
+            px(0.73), by1 - 0.13 * bh,
+        ]
+        items.append(
+            canvas.create_polygon(
+                front_win,
+                fill="#0F172A",
+                outline=cabin_accent,
+                width=1,
+            )
+        )
+        items.append(
+            canvas.create_line(
+                px(0.76), by0 + 0.22 * bh, px(0.76), by1 - 0.22 * bh,
+                fill=cabin_accent, width=1,
+            )
+        )
+
+        # Subtle hood creases toward headlights
+        items.append(
+            canvas.create_line(
+                px(0.85), by0 + 0.26 * bh, px(0.94), by0 + 0.30 * bh,
+                fill=cabin_accent, width=1,
+            )
+        )
+        items.append(
+            canvas.create_line(
+                px(0.85), by1 - 0.26 * bh, px(0.94), by1 - 0.30 * bh,
+                fill=cabin_accent, width=1,
+            )
+        )
+
+        roof_x0, roof_x1 = x_span(0.17, 0.72)
+        items.append(
+            canvas.create_rectangle(
+                roof_x0, by0 + 0.13 * bh, roof_x1, by1 - 0.13 * bh,
+                fill="", outline=cabin_accent, width=1,
+            )
+        )
+    else:
+        roof_x0, roof_x1 = x0 + 6, x1 - 6
+
+    # 6. Legible plate & meta labels positioned safely inside the roof span
+    roof_w = roof_x1 - roof_x0
+    if meta and roof_w >= 86:
+        meta_reserve = len(meta) * 6.5 + 10
+        max_chars = max(4, int((roof_w - meta_reserve - 6) / 7.5))
+        shown_plate = (
+            plate if len(plate) <= max_chars else plate[: max_chars - 1] + "…"
+        )
+        items.append(
+            canvas.create_text(
+                roof_x0 + 4,
+                cy,
+                text=shown_plate,
+                fill=text_fg,
+                font=FONTS["canvas_plate"] if roof_w >= 110 else FONTS["canvas_meta"],
+                anchor="w",
+            )
+        )
+        items.append(
+            canvas.create_text(
+                roof_x1 - 4,
+                cy,
+                text=meta,
+                fill=cabin_accent,
+                font=FONTS["canvas_meta"],
+                anchor="e",
+            )
+        )
+    else:
+        max_chars = max(4, int((roof_w - 6) / 6.8))
+        shown_plate = (
+            plate if len(plate) <= max_chars else plate[: max_chars - 1] + "…"
+        )
+        items.append(
+            canvas.create_text(
+                (roof_x0 + roof_x1) / 2.0,
+                cy,
+                text=shown_plate,
+                fill=text_fg,
+                font=FONTS["canvas_meta"],
+                anchor="center",
+            )
+        )
+
+    return items
+
+
+def draw_street_road(
+    canvas: tk.Canvas,
+    x0: float,
+    y0: float,
+    x1: float,
+    y1: float,
+    mode: str = "stack",
+) -> List[int]:
+    """
+    Draws an illustrated vertical asphalt street with sidewalks/curbs, white
+    road shoulder lines, dashed yellow centerline, zebra crosswalks, and
+    directional lane arrows using pure Canvas vector shapes.
+    """
+    w = x1 - x0
+    h = y1 - y0
+    if w < 30 or h < 40:
+        return []
+
+    items: List[int] = []
+    curb_w = max(5.0, min(8.0, w * 0.06))
+    rx0 = x0 + curb_w
+    rx1 = x1 - curb_w
+    rw = rx1 - rx0
+    rcx = (rx0 + rx1) / 2.0
+
+    # 1. Asphalt surface across the full roadbed
+    items.append(
+        canvas.create_rectangle(
+            rx0, y0, rx1, y1,
+            fill="#1A2230", outline="#334155", width=1,
+        )
+    )
+
+    # 2. Left & right concrete sidewalk curbs with expansion joints
+    for cx0, cx1 in ((x0, rx0), (rx1, x1)):
+        items.append(
+            canvas.create_rectangle(
+                cx0, y0, cx1, y1,
+                fill="#475569", outline="#64748B", width=1,
+            )
+        )
+        jy = y0 + 28
+        while jy < y1 - 8:
+            items.append(
+                canvas.create_line(
+                    cx0 + 1, jy, cx1 - 1, jy,
+                    fill="#334155", width=1,
+                )
+            )
+            jy += 28
+
+    # 3. Crisp solid white lane shoulder edges
+    sh_in = max(4.0, curb_w * 0.65)
+    for sx in (rx0 + sh_in, rx1 - sh_in):
+        items.append(
+            canvas.create_line(
+                sx, y0 + 4, sx, y1 - 4,
+                fill="#94A3B8", width=1,
+            )
+        )
+
+    # 4. Top zebra crosswalk (and bottom crosswalk for Queue's two-gate loop)
+    cw_h = 11.0
+    stripe_w = max(5.0, min(8.0, rw * 0.08))
+    stripe_gap = stripe_w * 1.1
+    top_cw_y0 = y0 + 6
+    top_cw_y1 = top_cw_y0 + cw_h
+    crosswalk_bands = [(top_cw_y0, top_cw_y1)]
+    bot_cw_y0 = y1 - 6 - cw_h
+    if mode == "queue" and bot_cw_y0 > top_cw_y1 + 24:
+        crosswalk_bands.append((bot_cw_y0, y1 - 6))
+        center_y1 = bot_cw_y0 - 6
+    else:
+        center_y1 = y1 - 8
+
+    cw_x0 = rx0 + sh_in + 4.0
+    cw_x1 = rx1 - sh_in - 4.0
+    cw_w = cw_x1 - cw_x0
+    for by0, by1 in crosswalk_bands:
+        if cw_w >= 2.0 * stripe_w + 4.0:
+            n_stripes = max(2, int((cw_w + stripe_gap) // (stripe_w + stripe_gap)))
+            even_gap = (cw_w - n_stripes * stripe_w) / (n_stripes - 1)
+            for idx in range(n_stripes):
+                sx = cw_x0 + idx * (stripe_w + even_gap)
+                items.append(
+                    canvas.create_rectangle(
+                        sx, by0, sx + stripe_w, by1,
+                        fill="#CBD5E1", outline="", tags=("street_crosswalk",),
+                    )
+                )
+        elif cw_w >= stripe_w:
+            sx = (cw_x0 + cw_x1 - stripe_w) / 2.0
+            items.append(
+                canvas.create_rectangle(
+                    sx, by0, sx + stripe_w, by1,
+                    fill="#CBD5E1", outline="", tags=("street_crosswalk",),
+                )
+            )
+
+    # 5. Dashed yellow road centerline
+    center_y0 = top_cw_y1 + 6
+    if center_y1 > center_y0 + 12:
+        items.append(
+            canvas.create_line(
+                rcx, center_y0, rcx, center_y1,
+                fill="#F59E0B", dash=(10, 8), width=2,
+            )
+        )
+
+    # 6. Painted asphalt directional arrows in upper & lower lane sections
+    road_mid_y0 = center_y0 + 26
+    road_mid_y1 = center_y1 - 26
+    if road_mid_y1 > road_mid_y0 + 30 and rw >= 50:
+        left_lane_x = (rx0 + sh_in + rcx) / 2.0
+        right_lane_x = (rcx + rx1 - sh_in) / 2.0
+        arrow_span = min(14.0, (road_mid_y1 - road_mid_y0) * 0.18)
+
+        def _draw_arrow(ax: float, ay: float, direction: str) -> None:
+            if direction == "up":
+                y_tip, y_tail = ay - arrow_span / 2.0, ay + arrow_span / 2.0
+            else:
+                y_tip, y_tail = ay + arrow_span / 2.0, ay - arrow_span / 2.0
+            items.append(
+                canvas.create_line(
+                    ax, y_tail, ax, y_tip,
+                    fill="#475569", width=2, arrow=tk.LAST, arrowshape=(7, 8, 4),
+                )
+            )
+
+        if mode == "queue":
+            # Left exit return flow moving upward along the street back to REAR
+            _draw_arrow(left_lane_x, y0 + h * 0.34, "up")
+            _draw_arrow(right_lane_x, y0 + h * 0.34, "up")
+            _draw_arrow(left_lane_x, y0 + h * 0.68, "up")
+            _draw_arrow(right_lane_x, y0 + h * 0.68, "up")
+        else:
+            # Bidirectional dead-end holding street (pull out vs return to garage)
+            _draw_arrow(left_lane_x, y0 + h * 0.34, "down")
+            _draw_arrow(right_lane_x, y0 + h * 0.34, "up")
+            _draw_arrow(left_lane_x, y0 + h * 0.68, "down")
+            _draw_arrow(right_lane_x, y0 + h * 0.68, "up")
+
+    return items
+
+
 class RoundedCard(tk.Canvas):
     """
     Windows 11 Fluent rounded container card exposing an inner `self.body` Frame.
@@ -261,7 +646,6 @@ class RoundedCard(tk.Canvas):
         self._radius = radius
         self._pad_x = padx
         self._pad_y = pady
-        self._auto_height = auto_height
 
         self.body = tk.Frame(self, bg=fill)
         self.body.pack(fill="both", expand=True, padx=padx, pady=pady)
@@ -344,10 +728,11 @@ class RoundedButton(tk.Canvas):
         self._state = "normal"
         self._hovered = False
         self._pressed = False
+        self._focused = False
 
-        tk_font = tkfont.Font(root=parent, font=font)
-        text_w = tk_font.measure(text)
-        text_h = tk_font.metrics("linespace")
+        self._tk_font = tkfont.Font(root=parent, font=font)
+        text_w = self._tk_font.measure(text)
+        text_h = self._tk_font.metrics("linespace")
         init_w = text_w + 2 * padx + 4
         init_h = max(30, text_h + 2 * pady)
 
@@ -359,6 +744,7 @@ class RoundedButton(tk.Canvas):
             highlightthickness=0,
             bd=0,
             cursor="hand2",
+            takefocus=1,
         )
 
         self.bind("<Configure>", lambda _e: self._redraw())
@@ -366,6 +752,10 @@ class RoundedButton(tk.Canvas):
         self.bind("<Leave>", self._on_leave)
         self.bind("<ButtonPress-1>", self._on_press)
         self.bind("<ButtonRelease-1>", self._on_release)
+        self.bind("<FocusIn>", self._on_focus_in)
+        self.bind("<FocusOut>", self._on_focus_out)
+        self.bind("<Return>", self._on_key_activate)
+        self.bind("<space>", self._on_key_activate)
         self._redraw()
 
     def configure(self, cnf: Optional[Dict[str, Any]] = None, **kw: Any) -> Any:  # type: ignore[override]
@@ -373,13 +763,15 @@ class RoundedButton(tk.Canvas):
         changed = False
         if "state" in opts:
             self._state = str(opts.pop("state"))
-            super().configure(cursor="" if self._state == "disabled" else "hand2")
+            super().configure(
+                cursor="" if self._state == "disabled" else "hand2",
+                takefocus=0 if self._state == "disabled" else 1,
+            )
             changed = True
         if "text" in opts:
             self._text = str(opts.pop("text"))
             if not self._fill_width:
-                tk_font = tkfont.Font(root=self, font=self._font)
-                super().configure(width=tk_font.measure(self._text) + 2 * self._padx + 4)
+                super().configure(width=self._tk_font.measure(self._text) + 2 * self._padx + 4)
             changed = True
         if "command" in opts:
             self._command = opts.pop("command")
@@ -435,6 +827,20 @@ class RoundedButton(tk.Canvas):
         ):
             self._command()
 
+    def _on_focus_in(self, _event: tk.Event) -> None:
+        self._focused = True
+        self._redraw()
+
+    def _on_focus_out(self, _event: tk.Event) -> None:
+        self._focused = False
+        self._redraw()
+
+    def _on_key_activate(self, _event: tk.Event) -> Optional[str]:
+        if self._state != "disabled" and self._command is not None:
+            self._command()
+            return "break"
+        return None
+
     def _redraw(self) -> None:
         self.delete("all")
         w = self.winfo_width()
@@ -448,14 +854,17 @@ class RoundedButton(tk.Canvas):
             fill = self._disabled_bg
             fg = self._disabled_fg
             outline = ""
+            outline_w = 0
         elif self._pressed or self._hovered:
             fill = self._hover_bg
             fg = self._fg
-            outline = self._border
+            outline = "#F5B82E" if self._focused else self._border
+            outline_w = 2 if self._focused else (1 if outline else 0)
         else:
             fill = self._bg
             fg = self._fg
-            outline = self._border
+            outline = "#F5B82E" if self._focused else self._border
+            outline_w = 2 if self._focused else (1 if outline else 0)
 
         draw_rounded_rect(
             self,
@@ -466,7 +875,7 @@ class RoundedButton(tk.Canvas):
             radius=self._radius,
             fill=fill,
             outline=outline,
-            width=1 if outline else 0,
+            width=outline_w,
         )
         self.create_text(
             w / 2,
@@ -501,8 +910,9 @@ class RoundedBadge(tk.Canvas):
         self._padx = padx
         self._pady = pady
         self._custom_radius = radius
+        self._tk_font = tkfont.Font(root=parent, font=font)
 
-        w, h = self._measure(parent)
+        w, h = self._measure()
         super().__init__(
             parent,
             width=w,
@@ -514,10 +924,9 @@ class RoundedBadge(tk.Canvas):
         self.bind("<Configure>", lambda _e: self._redraw())
         self._redraw()
 
-    def _measure(self, master: tk.Misc) -> Tuple[int, int]:
-        tk_font = tkfont.Font(root=master, font=self._font)
-        w = max(24, tk_font.measure(self._text) + 2 * self._padx)
-        h = max(18, tk_font.metrics("linespace") + 2 * self._pady)
+    def _measure(self) -> Tuple[int, int]:
+        w = max(24, self._tk_font.measure(self._text) + 2 * self._padx)
+        h = max(18, self._tk_font.metrics("linespace") + 2 * self._pady)
         return w, h
 
     def configure(self, cnf: Optional[Dict[str, Any]] = None, **kw: Any) -> Any:  # type: ignore[override]
@@ -539,7 +948,7 @@ class RoundedBadge(tk.Canvas):
         if opts:
             super().configure(**opts)
         if changed:
-            w, h = self._measure(self)
+            w, h = self._measure()
             super().configure(width=w, height=h)
             self._redraw()
         return None

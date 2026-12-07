@@ -174,7 +174,7 @@ class TestModularPluginArchitecture(unittest.TestCase):
         modules = app.registry.get_all()
         self.assertEqual(
             [m.module_id for m in modules],
-            ["cs1_parking_garage", "cs2_mock_queue"],
+            ["cs1_parking_garage", "cs2_queue_garage", "cs2_mock_queue"],
         )
         self.assertIsInstance(app.registry.get("cs1_parking_garage").get_service(), PUPParkingGarage)
 
@@ -200,7 +200,8 @@ class TestModularPluginArchitecture(unittest.TestCase):
         code = (
             "import sys; "
             "import core.base_module, core.registry, core.structures.array_stack, "
-            "case_studies.case_study_1_parking_garage; "
+            "core.structures.array_queue, case_studies.case_study_1_parking_garage, "
+            "case_studies.case_study_2_queue; "
             "assert 'tkinter' not in sys.modules, 'tkinter leaked into backend!'; "
             "print('OK')"
         )
@@ -282,6 +283,7 @@ class TestTkinterUI(unittest.TestCase):
             window.destroy()
 
     def test_visual_qa_checklist_scenarios_in_view(self) -> None:
+        import tkinter as tk
         from ui.views.parking_garage_view import ParkingGarageView
 
         window = self._create_window()
@@ -313,6 +315,7 @@ class TestTkinterUI(unittest.TestCase):
             view.plate_var.set("C3")
             view.on_depart()
             self.assertTrue(view._animating)
+            self.assertEqual(view.status_tag_label.cget("text"), "ANIMATING")
             # Step halfway through departure animation to verify temp_stack holds blockers
             view._step_animation()
             view._step_animation()
@@ -320,6 +323,7 @@ class TestTkinterUI(unittest.TestCase):
             view.skip_animation()
             self.assertFalse(view._animating)
             self.assertEqual(view._display_temp, [])
+            self.assertEqual(view.status_tag_label.cget("text"), "OK")
             self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 5/10")
             self.assertEqual(view.available_badge.cget("text"), "Available: 5")
 
@@ -361,6 +365,35 @@ class TestTkinterUI(unittest.TestCase):
             self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 0/10")
             self.assertEqual(len(view.counters_tree.get_children()), 0)
 
+            # Verify sidebar footer lists both students
+            footer_labels = [
+                w.cget("text")
+                for w in window.sidebar.winfo_children()
+                if isinstance(w, tk.Frame)
+                for w in w.winfo_children()
+                if isinstance(w, tk.Label)
+            ]
+            self.assertTrue(any("Peñaflor & Reyes" in txt for txt in footer_labels))
+
+            # Verify bracketed plate animates cleanly via structured ManeuverEvent
+            view.on_reset()
+            view.animate_var.set(True)
+            view.plate_var.set("[B1]")
+            view.on_arrive()
+            self.assertTrue(view._animating)
+            view.skip_animation()
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 1/10")
+            view.plate_var.set("[B1]")
+            view.on_depart()
+            self.assertTrue(view._animating)
+            view.skip_animation()
+            self.assertEqual(view.occupied_badge.cget("text"), "Occupied: 0/10")
+
+            # Verify RoundedBadge reuses cached font instance across text updates
+            cached_font = view.occupied_badge._tk_font
+            view.occupied_badge.configure(text="Occupied: 9/10")
+            self.assertIs(view.occupied_badge._tk_font, cached_font)
+
             # Card 2 Reference modal opens cleanly
             window._open_card2_reference()
             window.update_idletasks()
@@ -376,6 +409,9 @@ class TestTkinterUI(unittest.TestCase):
             content = py_file.read_text(encoding="utf-8")
             self.assertNotIn("._data", content, msg=f"Private _data access in {py_file}")
             self.assertNotIn("._top", content, msg=f"Private _top access in {py_file}")
+            self.assertNotIn("._front", content, msg=f"Private _front access in {py_file}")
+            self.assertNotIn("._rear", content, msg=f"Private _rear access in {py_file}")
+            self.assertNotIn("._count", content, msg=f"Private _count access in {py_file}")
 
     def test_rounded_buttons_and_polygon_fallback_work(self) -> None:
         import tkinter as tk
@@ -434,6 +470,110 @@ class TestTkinterUI(unittest.TestCase):
                     assert tb is not None
                     self.assertGreaterEqual(tb[0], 2)
                     self.assertLessEqual(tb[2], bw - 2)
+
+                # Verify Street Clear sign box stays inside white road shoulder lines with >= 8px inner padding
+                view._redraw_canvas()
+                sign_coords = view.canvas.coords("street_sign_box")
+                sign_tb = view.canvas.bbox("street_sign_text")
+                self.assertEqual(len(sign_coords), 4)
+                self.assertIsNotNone(sign_tb)
+                assert sign_tb is not None
+                bx0, by0, bx1, by1 = sign_coords
+                self.assertGreaterEqual(sign_tb[0] - bx0, 8)
+                self.assertGreaterEqual(bx1 - sign_tb[2], 8)
+                self.assertGreaterEqual(sign_tb[1] - by0, 8)
+                self.assertGreaterEqual(by1 - sign_tb[3], 8)
+                cw = view.canvas.winfo_width()
+                garage_w = int((cw - 40) * 0.65)
+                street_w = (cw - 40) - garage_w
+                sx0 = 14 + garage_w + 12
+                sx1 = sx0 + street_w
+                curb_w = max(5.0, min(8.0, street_w * 0.06))
+                shoulder_pad = curb_w + max(4.0, curb_w * 0.65)
+                self.assertGreater(bx0, sx0 + shoulder_pad)
+                self.assertLess(bx1, sx1 - shoulder_pad)
+        finally:
+            window.destroy()
+
+    def test_reference_covers_both_cases_and_vector_car_street_have_no_images(self) -> None:
+        import tkinter as tk
+        from tkinter import ttk
+        import ui.widgets as ui_widgets
+        from case_studies.case_study_1_parking_garage import (
+            CARD2_QUEUE_REFERENCE_TEXT,
+            CASE_STUDIES_REFERENCE_TEXT,
+        )
+
+        # Reference contains both Case Study 1 (STACK / LIFO) and Case Study 2 (QUEUE / FIFO)
+        self.assertEqual(CARD2_QUEUE_REFERENCE_TEXT, CASE_STUDIES_REFERENCE_TEXT)
+        self.assertIn("CASE STUDY 1", CASE_STUDIES_REFERENCE_TEXT.upper())
+        self.assertIn("STACK", CASE_STUDIES_REFERENCE_TEXT.upper())
+        self.assertIn("LIFO", CASE_STUDIES_REFERENCE_TEXT.upper())
+        self.assertIn("CASE STUDY 2", CASE_STUDIES_REFERENCE_TEXT.upper())
+        self.assertIn("QUEUE", CASE_STUDIES_REFERENCE_TEXT.upper())
+        self.assertIn("FIFO", CASE_STUDIES_REFERENCE_TEXT.upper())
+
+        window = self._create_window()
+        try:
+            # Verify reference dialog opens cleanly with scrollable Text + Scrollbar
+            window._open_card2_reference()
+            window.update_idletasks()
+            dlg = window._ref_dialog
+            self.assertIsNotNone(dlg)
+            assert dlg is not None
+            texts = [w for w in dlg.winfo_children() for w in w.winfo_children()]
+            found_text = False
+            found_scroll = False
+            stack_walk = [dlg]
+            while stack_walk:
+                node = stack_walk.pop()
+                if isinstance(node, tk.Text):
+                    found_text = True
+                    content = node.get("1.0", "end")
+                    self.assertIn("CASE STUDY 1", content.upper())
+                    self.assertIn("CASE STUDY 2", content.upper())
+                elif isinstance(node, ttk.Scrollbar):
+                    found_scroll = True
+                stack_walk.extend(node.winfo_children())
+            self.assertTrue(found_text)
+            self.assertTrue(found_scroll)
+            dlg.destroy()
+
+            # Verify pure Canvas vector car & street shapes produce zero "image" items
+            test_canvas = tk.Canvas(window, width=420, height=520)
+            for args in (
+                (20, 20, 260, 56, "C1", "A:1 D:0", "right"),
+                (20, 70, 260, 106, "C2", "A:1 D:0", "left"),
+                (20, 120, 115, 148, "C3", "HOLD", "right"),
+            ):
+                items = ui_widgets.draw_car_shape(
+                    test_canvas, args[0], args[1], args[2], args[3],
+                    plate=args[4], meta=args[5], facing=args[6],
+                )
+                self.assertGreaterEqual(len(items), 8)
+                self.assertFalse(any(test_canvas.type(i) == "image" for i in items))
+
+            for mode in ("stack", "queue"):
+                for road_w in (110, 145, 210):
+                    test_canvas.delete("all")
+                    road_items = ui_widgets.draw_street_road(
+                        test_canvas, 20, 20, 20 + road_w, 460, mode=mode
+                    )
+                    self.assertGreaterEqual(len(road_items), 10)
+                    self.assertFalse(any(test_canvas.type(i) == "image" for i in road_items))
+                    cw_items = test_canvas.find_withtag("street_crosswalk")
+                    self.assertGreaterEqual(len(cw_items), 2)
+                    top_band_stripes = sorted(
+                        (test_canvas.coords(i) for i in cw_items if test_canvas.coords(i)[1] < 60),
+                        key=lambda c_box: c_box[0],
+                    )
+                    self.assertGreaterEqual(len(top_band_stripes), 2)
+                    curb_w = max(5.0, min(8.0, road_w * 0.06))
+                    left_shoulder = 20 + curb_w + max(4.0, curb_w * 0.65)
+                    right_shoulder = 20 + road_w - curb_w - max(4.0, curb_w * 0.65)
+                    left_gap = top_band_stripes[0][0] - left_shoulder
+                    right_gap = right_shoulder - top_band_stripes[-1][2]
+                    self.assertAlmostEqual(left_gap, right_gap, delta=1.5)
         finally:
             window.destroy()
 

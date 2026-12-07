@@ -11,8 +11,10 @@ from __future__ import annotations
 import ctypes
 import sys
 import tkinter as tk
+from tkinter import ttk
 from typing import Callable, Dict, Optional
 
+from case_studies.case_study_1_parking_garage import CARD2_QUEUE_REFERENCE_TEXT
 from core.base_module import CaseStudyModule
 from core.registry import ModuleRegistry
 from ui.theme import (
@@ -47,39 +49,6 @@ from ui.widgets import (
     RoundedCard,
     draw_rounded_rect,
 )
-
-
-_CARD2_QUEUE_TEXT = """\
-QUEUE Definition (Card 2 Reference — Upcoming Case Study 2):
-  "QUEUE - an ordered list in which ALL insertions are made at one end
-   called the REAR, and ALL deletions are made at the other end called
-   the FRONT. Also known as FIRST-IN-FIRST-OUT (FIFO) algorithm."
-
-Vertical Data Structure Comparison (Stack LIFO vs. Queue FIFO):
-
-    STACK GARAGE (Case Study 1 - LIFO)        QUEUE GARAGE (Upcoming MP 2 - FIFO)
-       v PUSH (Arrive)  ^ POP (Departure)            v ENQUEUE (Insert at REAR)
-       +-----------------------------+               +-----------------------------+
-       |            [EMPTY]          |               |            [EMPTY]          |
-       +-----------------------------+               +-----------------------------+
-       |  C6  (Last In, First Out)   | <-- TOP       |  C6  (Newest - REAR)        | <-- REAR
-       +-----------------------------+               +-----------------------------+
-       |  C5                         |               |  C5                         |
-       +-----------------------------+               +-----------------------------+
-       |  C4                         |               |  C4                         |
-       +-----------------------------+               +-----------------------------+
-       |  C3                         |               |  C3                         |
-       +-----------------------------+               +-----------------------------+
-       |  C2                         |               |  C2                         |
-       +-----------------------------+               +-----------------------------+
-       |  C1  (Blocked at Dead-End)  | <-- BOTTOM    |  C1  (Oldest - FRONT)       | <-- FRONT
-       +-----------------------------+               +-----------------------------+
-          (Closed Dead-End Wall)                        ^ DEQUEUE (Exit at FRONT)
-
-Plug-and-Play Architecture Note:
-  Adding Case Study 2 requires only adding `case_studies/case_study_2_queue.py`
-  and `ui/views/queue_view.py`, then registering it in `case_study_app.py`.
-"""
 
 
 def _apply_win11_rounded_window(window: tk.Wm) -> None:
@@ -356,7 +325,7 @@ class MainAppWindow(tk.Tk):
 
         self.card2_btn = RoundedButton(
             footer,
-            text="Card 2: Queue (FIFO) Reference",
+            text="CS1 & CS2 Reference (LIFO/FIFO)",
             command=self._open_card2_reference,
             outer_bg=SIDEBAR_HEADER_BG,
             bg=SIDEBAR_CARD_BG,
@@ -373,7 +342,7 @@ class MainAppWindow(tk.Tk):
 
         tk.Label(
             footer,
-            text="Instructor: Engr. Julian Lorico Jr.\nStudent: Hernz James R. Peñaflor",
+            text="Instructor: Engr. Julian Lorico Jr.\nStudents: Peñaflor & Reyes",
             bg=SIDEBAR_HEADER_BG,
             fg=SIDEBAR_MUTED,
             font=FONTS["sidebar_topic"],
@@ -539,10 +508,10 @@ class MainAppWindow(tk.Tk):
             return
 
         dlg = tk.Toplevel(self)
-        dlg.title("Card 2 Reference — Queue (FIFO Architecture)")
+        dlg.title("Case Studies 1 & 2 Reference — Stack (LIFO) & Queue (FIFO)")
         dlg.configure(bg=APP_BG)
-        dlg.geometry("760x530")
-        dlg.minsize(640, 440)
+        dlg.geometry("820x620")
+        dlg.minsize(680, 480)
         dlg.transient(self)
         self._ref_dialog = dlg
         _apply_win11_rounded_window(dlg)
@@ -551,7 +520,7 @@ class MainAppWindow(tk.Tk):
         header.pack(fill="x")
         tk.Label(
             header,
-            text="Card 2 Reference: Queue Definition & FIFO Architecture",
+            text="Case Studies 1 & 2 Reference: Stack (LIFO) & Queue (FIFO)",
             bg=PUP_MAROON,
             fg="#FFFFFF",
             font=FONTS["card_title"],
@@ -582,9 +551,16 @@ class MainAppWindow(tk.Tk):
             bd=0,
             wrap="none",
         )
-        text_box.insert("1.0", _CARD2_QUEUE_TEXT)
+        ref_scroll = ttk.Scrollbar(
+            code_card.body,
+            orient="vertical",
+            command=text_box.yview,
+        )
+        text_box.configure(yscrollcommand=ref_scroll.set)
+        text_box.insert("1.0", CARD2_QUEUE_REFERENCE_TEXT.strip("\n"))
         text_box.configure(state="disabled")
-        text_box.pack(fill="both", expand=True)
+        text_box.pack(side="left", fill="both", expand=True)
+        ref_scroll.pack(side="right", fill="y")
 
         btn_row = tk.Frame(body, bg=APP_BG, pady=10)
         btn_row.pack(fill="x")
