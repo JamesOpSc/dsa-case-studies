@@ -1,10 +1,10 @@
-# Data Structures and Algorithms — Case Studies
+# Data Structures and Algorithms - Case Studies
 
-**Course:** `CMPE 201` / `CMPE 20045` — Data Structures and Algorithms  
+**Course:** `CMPE 201` / `CMPE 20045` - Data Structures and Algorithms  
 **Section:** PUP BSCPE 2-7 (1st Semester, AY 2026–2027)  
 **Instructor:** Engr. Julian Lorico Jr.  
 **Students:** Peñaflor & Reyes  
-**Status:** *Active — Core Backend, Host Shell & Tkinter UI Complete for Case Study 1 + Case Study 2 (`Queue FIFO`, dev testing UI)*
+**Status:** *Active - Core Backend, Host Shell & Tkinter UI Complete for Case Study 1 + Case Study 2 (`Queue FIFO`, dev testing UI)*
 
 ---
 
@@ -36,6 +36,7 @@ This project uses a **modular plug-and-play desktop architecture**. Instead of p
 ```
 
 ### Layer Responsibilities
+
 1. **Host App & Plugin Registry (`case_study_app.py` + `core/`):**
    - `CaseStudyApp` acts as the central runner (`python case_study_app.py`), launching the Tkinter desktop window automatically (or falling back to `--cli` if `ui/main_window.py` is absent).
    - `ModuleRegistry` holds every registered module that implements `CaseStudyModule(ABC)` (`get_service()`, `build_view(parent)`, `run_cli()`, `run_demo()`, `reset()`).
@@ -96,6 +97,7 @@ Models a **two-gate, single-lane parking garage** (`MAX_CAPACITY = 10`) using an
 ## 4. Plugging In Future Case Studies (Case Study 3+)
 
 When new assignments (such as **Linked Lists, Binary Trees, or Sorting**) are added:
+
 1. Create a new backend module in `case_studies/` implementing `CaseStudyModule(ABC)`.
 2. Create its Tkinter view frame in `ui/views/` calling that module's service API.
 3. Register the new module in `case_study_app.py` via `app.register_module(...)` — **zero edits** to existing modules are required.
