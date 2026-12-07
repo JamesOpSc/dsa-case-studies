@@ -51,7 +51,7 @@ This project uses a **modular plug-and-play desktop architecture**. Instead of p
 
 ---
 
-## 2. Case Study 1: PUP Parking Garage (Stack — LIFO)
+## 2. Case Study 1: PUP Parking Garage (Stack - LIFO)
 
 Models a **single-lane, single-gate parking garage** (`MAX_CAPACITY = 10`) using an encapsulated `ArrayStack` (Last-In, First-Out):
 
@@ -73,7 +73,7 @@ Models a **single-lane, single-gate parking garage** (`MAX_CAPACITY = 10`) using
 
 ---
 
-## 3. Case Study 2: PUP Parking Garage (Queue — FIFO)
+## 3. Case Study 2: PUP Parking Garage (Queue - FIFO)
 
 Models a **two-gate, single-lane parking garage** (`MAX_CAPACITY = 10`) using an encapsulated circular `ArrayQueue` (First-In, First-Out):
 
